@@ -6,13 +6,17 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { ConvoyRepository } from '@/lib/store';
 import type { ConvoyWithDetails } from '@/types/database.types';
-import { calculateElapsedDays, formatCurrency } from '@/lib/calculations';
+import EditConvoyModal from '@/components/convoys/EditConvoyModal';
+import EnteredPortCheckButton from '@/components/convoys/EnteredPortCheckButton';
 
 export default function DashboardPage() {
   const [convoys, setConvoys] = useState<ConvoyWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editTarget, setEditTarget] = useState<ConvoyWithDetails | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ConvoyWithDetails | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingPortId, setTogglingPortId] = useState<string | null>(null);
+  const [showAllConvoys, setShowAllConvoys] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -23,6 +27,29 @@ export default function DashboardPage() {
     const data = await ConvoyRepository.getConvoys();
     setConvoys(data);
     setLoading(false);
+  };
+
+  const handleToggleEnteredPort = async (convoy: ConvoyWithDetails) => {
+    const nextValue = !convoy.entered_port;
+    setTogglingPortId(convoy.id);
+    setConvoys((prev) =>
+      prev.map((c) => (c.id === convoy.id ? { ...c, entered_port: nextValue } : c))
+    );
+    try {
+      const updated = await ConvoyRepository.toggleEnteredPort(convoy.id, nextValue);
+      if (updated) {
+        setConvoys((prev) => prev.map((c) => (c.id === convoy.id ? updated : c)));
+      }
+    } catch (err) {
+      console.error('Toggle entered_port error:', err);
+      await loadData();
+    } finally {
+      setTogglingPortId(null);
+    }
+  };
+
+  const handleConvoySaved = (updated: ConvoyWithDetails) => {
+    setConvoys((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
   };
 
   const handleDeleteConfirm = async () => {
@@ -59,6 +86,7 @@ export default function DashboardPage() {
 
   // Statements count
   const totalDocuments = convoys.reduce((sum, c) => sum + (c.documents?.length || 0), 0);
+  const displayedConvoys = showAllConvoys ? convoys : convoys.slice(0, 6);
 
   return (
     <>
@@ -301,7 +329,14 @@ export default function DashboardPage() {
 
           {/* Mobile Recent Convoys Cards (md:hidden) */}
           <div className="md:hidden space-y-3.5 mb-4">
-            {convoys.length === 0 ? (
+            {loading ? (
+              <div className="py-8 text-center text-light-on-surface-variant">
+                <span className="material-symbols-outlined text-3xl animate-spin text-primary block mb-2">
+                  progress_activity
+                </span>
+                <p className="text-body-sm font-medium">جارٍ تحميل البوصلات...</p>
+              </div>
+            ) : convoys.length === 0 ? (
               <div className="py-8 text-center text-light-on-surface-variant">
                 <span className="material-symbols-outlined text-4xl block mb-2 text-outline">
                   inventory_2
@@ -318,14 +353,18 @@ export default function DashboardPage() {
                 </Link>
               </div>
             ) : (
-              convoys.slice(0, 5).map((convoy) => {
-                const nights = calculateElapsedDays(convoy.loading_date, convoy.completion_date);
+              displayedConvoys.map((convoy) => {
                 const isCompleted = convoy.status === 'completed';
+                const enteredPort = Boolean(convoy.entered_port);
 
                 return (
                   <div
                     key={convoy.id}
-                    className="bg-white border border-outline rounded-xl p-4 shadow-xs space-y-3"
+                    className={`border rounded-xl p-4 shadow-xs space-y-3 transition ${
+                      enteredPort && !isCompleted
+                        ? 'bg-emerald-50/40 border-emerald-300'
+                        : 'bg-white border-outline'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2 border-b border-light-gray pb-2.5">
                       <div>
@@ -350,40 +389,52 @@ export default function DashboardPage() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-center bg-light-surface-variant/60 p-2.5 rounded-lg text-xs">
+                    {/* Port Entry Toggle (دخلت المنفذ) for quick tap on mobile */}
+                    <div className="flex items-center justify-between gap-2">
+                      <EnteredPortCheckButton
+                        entered={enteredPort}
+                        loading={togglingPortId === convoy.id}
+                        onToggle={() => handleToggleEnteredPort(convoy)}
+                        variant="pill"
+                      />
+                      {isCompleted ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-success border border-emerald-200 text-xs font-bold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
+                          <span>معتّقة ومحسوبة</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-warning border border-amber-200 text-xs font-bold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-warning animate-pulse"></span>
+                          <span>قيد التشغيل</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-center bg-light-surface-variant/60 p-2.5 rounded-lg text-xs">
                       <div>
-                        <span className="text-light-on-surface-variant block mb-0.5">الشاحنات</span>
-                        <span className="font-bold text-charcoal tabular-nums text-sm">
-                          {convoy.truck_count} تريلا
+                        <span className="text-light-on-surface-variant block mb-0.5">رقم البكاشة</span>
+                        <span className="font-bold text-charcoal tabular-nums text-xs">
+                          {convoy.bakasha_number || '—'}
                         </span>
                       </div>
                       <div>
+                        <span className="text-light-on-surface-variant block mb-0.5">عدد الشاحنات</span>
+                        <span className="font-bold text-charcoal tabular-nums text-sm">
+                          {convoy.truck_count} شاحنة
+                        </span>
+                      </div>
+                      <div className="pt-1 border-t border-outline/30">
                         <span className="text-light-on-surface-variant block mb-0.5">تاريخ التحميل</span>
                         <span className="font-bold text-charcoal tabular-nums text-xs">
                           {convoy.loading_date}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-light-on-surface-variant block mb-0.5">المبيت</span>
-                        <span className="font-bold text-primary tabular-nums text-sm">
-                          {nights} {nights === 1 ? 'ليلة' : 'ليالي'}
+                      <div className="pt-1 border-t border-outline/30">
+                        <span className="text-light-on-surface-variant block mb-0.5">تاريخ البوصلة</span>
+                        <span className="font-bold text-charcoal tabular-nums text-xs">
+                          {convoy.convoy_date || '—'}
                         </span>
                       </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-light-on-surface-variant font-medium">الحالة:</span>
-                      {isCompleted ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-success border border-emerald-200 font-bold">
-                          <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-                          <span>معتّقة ومحسوبة</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-warning border border-amber-200 font-bold">
-                          <span className="w-1.5 h-1.5 rounded-full bg-warning animate-pulse"></span>
-                          <span>جارية بالطريق</span>
-                        </span>
-                      )}
                     </div>
 
                     <div className="flex items-center gap-2 pt-2 border-t border-light-gray">
@@ -401,15 +452,26 @@ export default function DashboardPage() {
                           className="flex-1 py-2.5 bg-primary hover:bg-opacity-95 text-on-primary rounded-DEFAULT font-label text-label-sm font-bold flex items-center justify-center gap-1.5 shadow-xs transition min-h-[44px]"
                         >
                           <span className="material-symbols-outlined text-lg">local_shipping</span>
-                          <span>تعتيق وحساب</span>
+                          <span>تعتيق</span>
                         </Link>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => setEditTarget(convoy)}
+                        className="p-2.5 text-light-on-surface-variant hover:text-charcoal hover:bg-light-surface-variant rounded-DEFAULT border border-outline/70 transition min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+                        title="تعديل بيانات البوصلة"
+                        aria-label={`تعديل ${convoy.cargo_name}`}
+                      >
+                        <span className="material-symbols-outlined text-lg">edit</span>
+                      </button>
 
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(convoy)}
                         className="p-2.5 text-light-on-surface-variant hover:text-primary hover:bg-pale-red rounded-DEFAULT border border-outline/70 transition min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
                         title="حذف البوصلة"
+                        aria-label={`حذف ${convoy.cargo_name}`}
                       >
                         <span className="material-symbols-outlined text-lg">delete</span>
                       </button>
@@ -425,18 +487,27 @@ export default function DashboardPage() {
             <table className="w-full text-right border-collapse">
               <thead>
                 <tr className="bg-charcoal text-on-primary border-b border-outline font-label text-label-md">
+                  <th scope="col" className="py-3.5 px-3 text-center w-24 whitespace-nowrap">دخلت المنفذ</th>
                   <th scope="col" className="py-3.5 px-4">اسم البضاعة</th>
-                  <th scope="col" className="py-3.5 px-4">مكان التحميل</th>
-                  <th scope="col" className="py-3.5 px-4">عدد الشاحنات</th>
-                  <th scope="col" className="py-3.5 px-4">تاريخ التحميل</th>
-                  <th scope="col" className="py-3.5 px-4">تاريخ التعتيق</th>
-                  <th scope="col" className="py-3.5 px-4">مدة المبيت</th>
-                  <th scope="col" className="py-3.5 px-4">إجمالي المستحق</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">رقم البكاشة</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">مكان التحميل</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">عدد الشاحنات</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">تاريخ التحميل</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">تاريخ البوصلة</th>
                   <th scope="col" className="py-3.5 px-4 text-center">الإجراءات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline font-body text-body-md">
-                {convoys.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <td colSpan={8} className="py-12 text-center text-light-on-surface-variant">
+                      <span className="material-symbols-outlined text-4xl animate-spin text-primary block mb-2">
+                        progress_activity
+                      </span>
+                      <span>جارٍ تحميل البوصلات...</span>
+                    </td>
+                  </tr>
+                ) : convoys.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-12 text-center text-light-on-surface-variant">
                       <span className="material-symbols-outlined text-5xl block mb-2 text-outline">
@@ -458,23 +529,58 @@ export default function DashboardPage() {
                     </td>
                   </tr>
                 ) : (
-                  convoys.slice(0, 6).map((convoy, idx) => {
-                    const nights = calculateElapsedDays(convoy.loading_date, convoy.completion_date);
+                  displayedConvoys.map((convoy, idx) => {
                     const isCompleted = convoy.status === 'completed';
+                    const enteredPort = Boolean(convoy.entered_port);
 
                     return (
                       <tr
                         key={convoy.id}
-                        className={idx % 2 === 1 ? 'bg-light-surface-variant/40 hover:bg-light-surface-variant' : 'hover:bg-light-surface-variant/70'}
+                        className={
+                          enteredPort && !isCompleted
+                            ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
+                            : idx % 2 === 1
+                            ? 'bg-light-surface-variant/40 hover:bg-light-surface-variant'
+                            : 'hover:bg-light-surface-variant/70'
+                        }
                       >
+                        <td className="py-4 px-3 text-center">
+                          <EnteredPortCheckButton
+                            entered={enteredPort}
+                            loading={togglingPortId === convoy.id}
+                            onToggle={() => handleToggleEnteredPort(convoy)}
+                            variant="compact"
+                          />
+                        </td>
                         <td className="py-4 px-4 font-semibold text-charcoal">
                           <Link href={`/convoys/${convoy.id}`} className="hover:text-primary transition flex flex-col">
-                            <span className="font-bold text-body-lg text-charcoal">{convoy.cargo_name}</span>
+                            <span className="font-bold text-body-lg text-charcoal flex items-center gap-2 flex-wrap">
+                              <span>{convoy.cargo_name}</span>
+                              {enteredPort && !isCompleted && (
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                  دخلت المنفذ
+                                </span>
+                              )}
+                              {isCompleted && (
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-success border border-emerald-200">
+                                  معتّقة
+                                </span>
+                              )}
+                            </span>
                             <span className="text-xs text-light-on-surface-variant tabular-nums">{convoy.convoy_number}</span>
                           </Link>
                         </td>
+                        <td className="py-4 px-4 tabular-nums">
+                          {convoy.bakasha_number ? (
+                            <span className="font-bold text-charcoal bg-light-surface-variant px-2.5 py-1 rounded border border-outline/60 text-xs">
+                              {convoy.bakasha_number}
+                            </span>
+                          ) : (
+                            <span className="text-light-on-surface-variant text-xs">—</span>
+                          )}
+                        </td>
                         <td className="py-4 px-4">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-label-sm font-label font-semibold ${
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-label-sm font-label font-semibold whitespace-nowrap ${
                             convoy.location_id === 'rafah'
                               ? 'bg-red-50 text-primary border border-red-200'
                               : 'bg-amber-50 text-warning border border-amber-200'
@@ -483,37 +589,25 @@ export default function DashboardPage() {
                             <span>{convoy.location_id === 'rafah' ? 'ميناء رفح' : 'ميناء العوجة'}</span>
                           </span>
                         </td>
-                        <td className="py-4 px-4 tabular-nums font-bold text-charcoal">
+                        <td className="py-4 px-4 tabular-nums font-bold text-charcoal whitespace-nowrap">
                           {convoy.truck_count} شاحنة
                         </td>
-                        <td className="py-4 px-4 tabular-nums text-light-on-surface-variant">
+                        <td className="py-4 px-4 tabular-nums text-light-on-surface-variant whitespace-nowrap">
                           {convoy.loading_date}
                         </td>
-                        <td className="py-4 px-4 tabular-nums">
-                          {convoy.completion_date ? (
-                            <span className="text-light-on-surface-variant">{convoy.completion_date}</span>
+                        <td className="py-4 px-4 tabular-nums whitespace-nowrap">
+                          {convoy.convoy_date ? (
+                            <span className="font-semibold text-charcoal">{convoy.convoy_date}</span>
                           ) : (
-                            <span className="text-warning font-semibold">قيد التشغيل</span>
-                          )}
-                        </td>
-                        <td className="py-4 px-4 tabular-nums font-bold">
-                          <span className={isCompleted ? 'text-charcoal' : 'text-primary'}>
-                            {nights} {nights === 1 ? 'يوم' : 'أيام'}
-                          </span>
-                        </td>
-                        <td className="py-4 px-4 tabular-nums font-bold">
-                          {convoy.calculation ? (
-                            <span className="text-charcoal">{formatCurrency(convoy.calculation.grand_total)}</span>
-                          ) : (
-                            <span className="text-light-on-surface-variant text-xs">لم تُحسب بعد</span>
+                            <span className="text-light-on-surface-variant text-xs">—</span>
                           )}
                         </td>
                         <td className="py-4 px-4 text-center">
-                          <div className="flex items-center justify-center gap-2">
+                          <div className="flex items-center justify-center gap-1.5">
                             {isCompleted ? (
                               <Link
                                 href={`/convoys/${convoy.id}/statement`}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-light-surface-variant hover:bg-pale-red text-charcoal hover:text-primary font-label text-label-sm transition border border-outline"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-light-surface-variant hover:bg-pale-red text-charcoal hover:text-primary font-label text-label-sm transition border border-outline whitespace-nowrap"
                               >
                                 <span className="material-symbols-outlined text-base">picture_as_pdf</span>
                                 <span>البيان</span>
@@ -521,19 +615,31 @@ export default function DashboardPage() {
                             ) : (
                               <Link
                                 href={`/convoys/${convoy.id}`}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-primary hover:bg-opacity-95 text-on-primary font-label text-label-sm font-bold shadow-xs transition"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-primary hover:bg-opacity-95 text-on-primary font-label text-label-sm font-bold shadow-xs transition whitespace-nowrap"
                               >
                                 <span className="material-symbols-outlined text-base">local_shipping</span>
                                 <span>تعتيق</span>
                               </Link>
                             )}
 
+                            {/* Edit Convoy Action */}
+                            <button
+                              type="button"
+                              onClick={() => setEditTarget(convoy)}
+                              className="p-2 rounded-DEFAULT text-light-on-surface-variant hover:text-charcoal hover:bg-light-surface-variant transition cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center"
+                              title="تعديل بيانات البوصلة"
+                              aria-label={`تعديل ${convoy.cargo_name}`}
+                            >
+                              <span className="material-symbols-outlined text-lg">edit</span>
+                            </button>
+
                             {/* Admin Delete Action */}
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(convoy)}
-                              className="p-1.5 rounded-DEFAULT text-light-on-surface-variant hover:text-primary hover:bg-pale-red transition cursor-pointer"
+                              className="p-2 rounded-DEFAULT text-light-on-surface-variant hover:text-primary hover:bg-pale-red transition cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center"
                               title="حذف البوصلة من النظام"
+                              aria-label={`حذف ${convoy.cargo_name}`}
                             >
                               <span className="material-symbols-outlined text-lg">delete</span>
                             </button>
@@ -546,9 +652,35 @@ export default function DashboardPage() {
               </tbody>
             </table>
           </div>
+
+          {convoys.length > 6 && (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAllConvoys(!showAllConvoys)}
+                className="px-5 py-2 border border-outline rounded-DEFAULT bg-light-surface-variant/60 hover:bg-light-surface-variant text-charcoal font-label text-label-md font-bold transition flex items-center gap-1.5 cursor-pointer min-h-[44px]"
+              >
+                <span className="material-symbols-outlined text-lg">
+                  {showAllConvoys ? 'expand_less' : 'expand_more'}
+                </span>
+                <span>
+                  {showAllConvoys
+                    ? 'عرض أحدث 6 بوصلات فقط'
+                    : `عرض جميع البوصلات بالداشبورد (${convoys.length})`}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
       </main>
+
+      {/* Edit Convoy Modal */}
+      <EditConvoyModal
+        convoy={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSaved={handleConvoySaved}
+      />
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (

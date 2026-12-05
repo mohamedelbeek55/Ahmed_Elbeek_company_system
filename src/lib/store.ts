@@ -83,6 +83,123 @@ function setLocalSettings(settings: Database['public']['Tables']['company_settin
   }
 }
 
+function defaultRouteText(locationId: LoadingLocationId): string {
+  return `${locationId === 'rafah' ? 'ميناء رفح' : 'ميناء العوجة'} ⟵ ميناء الإسكندرية البحري`;
+}
+
+export interface ConvoyMetaFields {
+  bakasha_number: string | null;
+  convoy_date: string | null;
+  entered_port: boolean;
+}
+
+export interface UpdateConvoyInput {
+  cargo_name?: string;
+  bakasha_number?: string | null;
+  location_id?: LoadingLocationId;
+  truck_count?: number;
+  loading_date?: string;
+  convoy_date?: string | null;
+  completion_date?: string | null;
+  entered_port?: boolean;
+  route_notes?: string | null;
+}
+
+/**
+ * Unpacks convoy metadata (bakasha_number, convoy_date, entered_port)
+ * from either dedicated database columns or JSON fallback stored in route_notes.
+ * Always leaves `route_notes` as clean human-readable route text.
+ */
+export function parseConvoyMeta<T extends Record<string, any>>(raw: T): T & ConvoyMetaFields {
+  if (!raw) return raw;
+  let cleanRoute: string | null = typeof raw.route_notes === 'string' ? raw.route_notes : null;
+  let fallbackMeta: Partial<ConvoyMetaFields> | null = null;
+
+  if (cleanRoute && cleanRoute.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(cleanRoute);
+      if (parsed && typeof parsed === 'object' && ('bakasha_number' in parsed || 'convoy_date' in parsed || 'entered_port' in parsed || 'route' in parsed)) {
+        cleanRoute = typeof parsed.route === 'string' ? parsed.route : null;
+        fallbackMeta = {
+          bakasha_number: parsed.bakasha_number ?? null,
+          convoy_date: parsed.convoy_date ?? null,
+          entered_port: Boolean(parsed.entered_port),
+        };
+      }
+    } catch {
+      // Plain text route_notes
+    }
+  }
+
+  const hasNativeBakasha = raw.bakasha_number !== undefined && raw.bakasha_number !== null && raw.bakasha_number !== '';
+  const hasNativeDate = raw.convoy_date !== undefined && raw.convoy_date !== null && raw.convoy_date !== '';
+  const bakasha_number = hasNativeBakasha
+    ? String(raw.bakasha_number)
+    : (fallbackMeta?.bakasha_number ?? (raw.bakasha_number ?? null));
+  const convoy_date = hasNativeDate
+    ? String(raw.convoy_date)
+    : (fallbackMeta?.convoy_date ?? (raw.convoy_date ?? null));
+  const entered_port = raw.entered_port === true || fallbackMeta?.entered_port === true;
+
+  return {
+    ...raw,
+    route_notes: cleanRoute,
+    bakasha_number,
+    convoy_date,
+    entered_port,
+  };
+}
+
+/**
+ * Serializes metadata inside route_notes as JSON when remote DB schema
+ * has not yet applied the bakasha_number / convoy_date / entered_port columns.
+ */
+export function serializeConvoyRouteNotes(routeText: string | null | undefined, meta: ConvoyMetaFields): string {
+  return JSON.stringify({
+    route: routeText || '',
+    bakasha_number: meta.bakasha_number || null,
+    convoy_date: meta.convoy_date || null,
+    entered_port: Boolean(meta.entered_port),
+  });
+}
+
+/**
+ * Persists convoy create/update to Supabase with native columns first,
+ * falling back seamlessly to JSON metadata inside route_notes if remote
+ * columns are not yet migrated.
+ */
+async function persistConvoyToSupabase(
+  action: 'insert' | 'update',
+  convoyId: string,
+  corePayload: Record<string, any>,
+  meta: ConvoyMetaFields
+): Promise<{ data: any; error: any }> {
+  const nativePayload = {
+    ...corePayload,
+    bakasha_number: meta.bakasha_number || null,
+    convoy_date: meta.convoy_date || null,
+    entered_port: Boolean(meta.entered_port),
+  };
+
+  if (action === 'insert') {
+    const res = await (supabase as any).from('convoys').insert(nativePayload).select().single();
+    if (!res.error) return res;
+    const fallbackPayload = {
+      ...corePayload,
+      route_notes: serializeConvoyRouteNotes(corePayload.route_notes, meta),
+    };
+    return (supabase as any).from('convoys').insert(fallbackPayload).select().single();
+  }
+
+  const res = await (supabase as any).from('convoys').update(nativePayload).eq('id', convoyId).select().single();
+  if (!res.error) return res;
+  const fallbackPayload = {
+    ...corePayload,
+    route_notes: serializeConvoyRouteNotes(corePayload.route_notes, meta),
+  };
+  return (supabase as any).from('convoys').update(fallbackPayload).eq('id', convoyId).select().single();
+}
+
 /**
  * Robust parser for calculation metadata.
  * Unpacks custom_items and port_demurrage from JSON in additional_expenses_notes if needed.
@@ -155,23 +272,21 @@ export const ConvoyRepository = {
       if (filters?.status && filters.status !== 'all') {
         query = query.eq('status', filters.status);
       }
-      if (filters?.search) {
-        query = query.ilike('cargo_name', `%${filters.search}%`);
-      }
 
       const { data, error } = await query.order('created_at', { ascending: false });
       if (!error && Array.isArray(data)) {
-        const localMap = new Map(getLocalConvoys().map((item) => [item.id, item]));
+        const localMap = new Map(getLocalConvoys().map((item) => [item.id, parseConvoyMeta(item)]));
         const cleaned = (data as any[])
-          .map((c) => {
+          .map((rawConvoy) => {
+            const c = parseConvoyMeta(rawConvoy);
             const rawCalc = Array.isArray(c.calculation)
               ? c.calculation.length > 0
                 ? c.calculation[0]
                 : null
               : c.calculation;
             const localItem = localMap.get(c.id);
-            const parsedRemote = parseCalculationMeta(rawCalc);
-            const parsedLocal = parseCalculationMeta(localItem?.calculation);
+            const parsedRemote = parseCalculationMeta(rawCalc, c.truck_count);
+            const parsedLocal = parseCalculationMeta(localItem?.calculation, c.truck_count);
 
             let resolvedCalc: any = null;
             if (parsedLocal && parsedRemote) {
@@ -200,15 +315,27 @@ export const ConvoyRepository = {
               !c.id.startsWith('convoy-3') &&
               !c.id.startsWith('convoy-4')
           );
-        setLocalConvoys(cleaned as ConvoyWithDetails[]);
-        return cleaned as ConvoyWithDetails[];
+
+        if (!filters?.search) {
+          setLocalConvoys(cleaned as ConvoyWithDetails[]);
+          return cleaned as ConvoyWithDetails[];
+        }
+
+        const term = filters.search.trim().toLowerCase();
+        return (cleaned as ConvoyWithDetails[]).filter(
+          (c) =>
+            c.cargo_name.toLowerCase().includes(term) ||
+            c.convoy_number.toLowerCase().includes(term) ||
+            c.bakasha_number?.toLowerCase().includes(term) ||
+            c.route_notes?.toLowerCase().includes(term)
+        );
       }
     } catch {
       // Fall through to local store
     }
 
     // 2. Local fallback for real convoys
-    let items = getLocalConvoys();
+    let items = getLocalConvoys().map((c) => parseConvoyMeta(c));
 
     if (filters?.locationId && filters.locationId !== 'all') {
       items = items.filter((c) => c.location_id === filters.locationId);
@@ -222,6 +349,7 @@ export const ConvoyRepository = {
         (c) =>
           c.cargo_name.toLowerCase().includes(term) ||
           c.convoy_number.toLowerCase().includes(term) ||
+          c.bakasha_number?.toLowerCase().includes(term) ||
           c.route_notes?.toLowerCase().includes(term)
       );
     }
@@ -247,17 +375,19 @@ export const ConvoyRepository = {
         .single();
 
       if (!error && data) {
-        const rawCalc = Array.isArray(data.calculation)
-          ? data.calculation.length > 0
-            ? data.calculation[0]
+        const parsedConvoy = parseConvoyMeta(data);
+        const rawCalc = Array.isArray(parsedConvoy.calculation)
+          ? parsedConvoy.calculation.length > 0
+            ? parsedConvoy.calculation[0]
             : null
-          : data.calculation;
+          : parsedConvoy.calculation;
 
         const localList = getLocalConvoys();
-        const localItem = localList.find((c) => c.id === id);
+        const localIdx = localList.findIndex((c) => c.id === id);
+        const localItem = localIdx !== -1 ? parseConvoyMeta(localList[localIdx]) : undefined;
 
-        const parsedRemote = parseCalculationMeta(rawCalc, data.truck_count);
-        const parsedLocal = parseCalculationMeta(localItem?.calculation, data.truck_count);
+        const parsedRemote = parseCalculationMeta(rawCalc, parsedConvoy.truck_count);
+        const parsedLocal = parseCalculationMeta(localItem?.calculation, parsedConvoy.truck_count);
 
         // Never let an older remote calculation wipe out custom items from local state!
         let resolvedCalc: any = null;
@@ -287,16 +417,14 @@ export const ConvoyRepository = {
         }
 
         const normalized: ConvoyWithDetails = {
-          ...data,
+          ...parsedConvoy,
           calculation: resolvedCalc,
-          trucks: Array.isArray(data.trucks) && data.trucks.length > 0 ? data.trucks : (localItem?.trucks || []),
-          documents: Array.isArray(data.documents) ? data.documents : (localItem?.documents || []),
+          trucks: Array.isArray(parsedConvoy.trucks) && parsedConvoy.trucks.length > 0 ? parsedConvoy.trucks : (localItem?.trucks || []),
+          documents: Array.isArray(parsedConvoy.documents) ? parsedConvoy.documents : (localItem?.documents || []),
         };
 
-        if (localItem) {
-          localItem.calculation = resolvedCalc;
-          localItem.status = data.status || localItem.status;
-          localItem.completion_date = data.completion_date || localItem.completion_date;
+        if (localIdx !== -1) {
+          localList[localIdx] = normalized;
           setLocalConvoys(localList);
         } else {
           localList.unshift(normalized);
@@ -310,7 +438,8 @@ export const ConvoyRepository = {
     }
 
     const items = getLocalConvoys();
-    return items.find((c) => c.id === id) || null;
+    const found = items.find((c) => c.id === id);
+    return found ? parseConvoyMeta(found) : null;
   },
 
   /**
@@ -318,23 +447,35 @@ export const ConvoyRepository = {
    */
   async createConvoy(input: {
     cargo_name: string;
+    bakasha_number?: string | null;
     location_id: LoadingLocationId;
     truck_count: number;
     loading_date: string;
+    convoy_date?: string | null;
+    entered_port?: boolean;
     route_notes?: string;
   }): Promise<ConvoyWithDetails> {
     const convoyId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `c-${Date.now()}`;
     const convoy_number = `ELB-${new Date().getFullYear()}-${input.location_id === 'rafah' ? 'RF' : 'AW'}-${Math.floor(100 + Math.random() * 900)}`;
+    const cleanRoute = input.route_notes || defaultRouteText(input.location_id);
+    const meta: ConvoyMetaFields = {
+      bakasha_number: input.bakasha_number?.trim() || null,
+      convoy_date: input.convoy_date?.trim() || null,
+      entered_port: Boolean(input.entered_port),
+    };
 
     const newConvoy: ConvoyWithDetails = {
       id: convoyId,
       convoy_number,
       cargo_name: input.cargo_name.trim(),
+      bakasha_number: meta.bakasha_number,
       location_id: input.location_id,
       truck_count: Number(input.truck_count),
       loading_date: input.loading_date,
+      convoy_date: meta.convoy_date,
       completion_date: null,
-      route_notes: input.route_notes || `${input.location_id === 'rafah' ? 'ميناء رفح' : 'ميناء العوجة'} ⟵ ميناء الإسكندرية البحري`,
+      entered_port: meta.entered_port,
+      route_notes: cleanRoute,
       status: 'active',
       created_by: null,
       created_at: new Date().toISOString(),
@@ -367,18 +508,23 @@ export const ConvoyRepository = {
       });
     }
 
-    // Insert into Supabase table
+    // Insert into Supabase table (with automatic route_notes JSON fallback if DB columns not yet migrated)
     try {
-      const { data, error } = await (supabase as any).from('convoys').insert({
-        id: newConvoy.id,
-        convoy_number: newConvoy.convoy_number,
-        cargo_name: newConvoy.cargo_name,
-        location_id: newConvoy.location_id,
-        truck_count: newConvoy.truck_count,
-        loading_date: newConvoy.loading_date,
-        route_notes: newConvoy.route_notes,
-        status: 'active',
-      }).select().single();
+      const { data, error } = await persistConvoyToSupabase(
+        'insert',
+        newConvoy.id,
+        {
+          id: newConvoy.id,
+          convoy_number: newConvoy.convoy_number,
+          cargo_name: newConvoy.cargo_name,
+          location_id: newConvoy.location_id,
+          truck_count: newConvoy.truck_count,
+          loading_date: newConvoy.loading_date,
+          route_notes: cleanRoute,
+          status: 'active',
+        },
+        meta
+      );
 
       if (!error && data) {
         newConvoy.id = data.id;
@@ -401,6 +547,157 @@ export const ConvoyRepository = {
     setLocalConvoys(list);
 
     return newConvoy;
+  },
+
+  /**
+   * Update an existing convoy's metadata (name, bakasha_number, location, truck_count, dates, entered_port)
+   */
+  async updateConvoy(convoyId: string, input: UpdateConvoyInput): Promise<ConvoyWithDetails | null> {
+    let list = getLocalConvoys();
+    let idx = list.findIndex((c) => c.id === convoyId);
+    if (idx === -1) {
+      await this.getConvoyById(convoyId);
+      list = getLocalConvoys();
+      idx = list.findIndex((c) => c.id === convoyId);
+    }
+    if (idx === -1) return null;
+
+    const existing = parseConvoyMeta(list[idx]);
+    const nextLocationId: LoadingLocationId = input.location_id ?? existing.location_id;
+    const nextTruckCount =
+      input.truck_count !== undefined
+        ? Math.max(1, Math.round(Number(input.truck_count) || 1))
+        : existing.truck_count;
+
+    const meta: ConvoyMetaFields = {
+      bakasha_number:
+        input.bakasha_number !== undefined
+          ? input.bakasha_number?.trim() || null
+          : existing.bakasha_number ?? null,
+      convoy_date:
+        input.convoy_date !== undefined
+          ? input.convoy_date?.trim() || null
+          : existing.convoy_date ?? null,
+      entered_port:
+        input.entered_port !== undefined ? Boolean(input.entered_port) : Boolean(existing.entered_port),
+    };
+
+    let nextRouteNotes = input.route_notes !== undefined ? input.route_notes : existing.route_notes;
+    if (
+      nextLocationId !== existing.location_id &&
+      (!nextRouteNotes ||
+        nextRouteNotes === defaultRouteText('rafah') ||
+        nextRouteNotes === defaultRouteText('al_awja'))
+    ) {
+      nextRouteNotes = defaultRouteText(nextLocationId);
+    }
+    const cleanRoute = nextRouteNotes || defaultRouteText(nextLocationId);
+
+    const nextPortLabel = nextLocationId === 'rafah' ? 'ميناء رفح' : 'ميناء العوجة';
+    const currentTrucks = Array.isArray(existing.trucks) ? [...existing.trucks] : [];
+
+    // Safely adjust placeholder trucks only when count grows or empty trailing rows shrink
+    const updatedTrucks = currentTrucks.map((t) => ({
+      ...t,
+      political_destination:
+        nextLocationId !== existing.location_id &&
+        (!t.political_destination || t.political_destination === 'ميناء رفح' || t.political_destination === 'ميناء العوجة')
+          ? nextPortLabel
+          : t.political_destination,
+    }));
+
+    if (nextTruckCount > updatedTrucks.length) {
+      for (let seq = updatedTrucks.length + 1; seq <= nextTruckCount; seq++) {
+        updatedTrucks.push({
+          id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `truck-${convoyId}-${seq}`,
+          convoy_id: convoyId,
+          sequence_number: seq,
+          political_destination: nextPortLabel,
+          driver_name: '',
+          national_id: '',
+          truck_plate: '',
+          trailer_plate: '',
+          notes: '',
+          created_at: new Date().toISOString(),
+        });
+      }
+    } else if (nextTruckCount < updatedTrucks.length) {
+      while (updatedTrucks.length > nextTruckCount) {
+        const tail = updatedTrucks[updatedTrucks.length - 1];
+        const isEmpty = !tail.driver_name && !tail.national_id && !tail.truck_plate && !tail.trailer_plate;
+        if (!isEmpty) break;
+        updatedTrucks.pop();
+      }
+    }
+
+    const updated: ConvoyWithDetails = {
+      ...existing,
+      cargo_name: input.cargo_name !== undefined ? input.cargo_name.trim() : existing.cargo_name,
+      bakasha_number: meta.bakasha_number,
+      location_id: nextLocationId,
+      truck_count: nextTruckCount,
+      loading_date: input.loading_date ?? existing.loading_date,
+      convoy_date: meta.convoy_date,
+      completion_date:
+        input.completion_date !== undefined
+          ? input.completion_date?.trim() || null
+          : existing.completion_date,
+      entered_port: meta.entered_port,
+      route_notes: cleanRoute,
+      updated_at: new Date().toISOString(),
+      location: {
+        id: nextLocationId,
+        name_ar: nextPortLabel,
+        name_en: nextLocationId === 'rafah' ? 'Rafah Port' : 'Al-Awja Port',
+        is_active: true,
+        created_at: existing.location?.created_at || new Date().toISOString(),
+      },
+      trucks: updatedTrucks,
+    };
+
+    list[idx] = updated;
+    setLocalConvoys(list);
+
+    try {
+      await persistConvoyToSupabase(
+        'update',
+        convoyId,
+        {
+          cargo_name: updated.cargo_name,
+          location_id: updated.location_id,
+          truck_count: updated.truck_count,
+          loading_date: updated.loading_date,
+          completion_date: updated.completion_date,
+          route_notes: cleanRoute,
+          updated_at: updated.updated_at,
+        },
+        meta
+      );
+
+      if (nextTruckCount > currentTrucks.length) {
+        const addedRows = updatedTrucks.slice(currentTrucks.length);
+        if (addedRows.length > 0) {
+          await (supabase as any).from('convoy_trucks').insert(addedRows as any);
+        }
+      } else if (updatedTrucks.length < currentTrucks.length) {
+        await (supabase as any)
+          .from('convoy_trucks')
+          .delete()
+          .eq('convoy_id', convoyId)
+          .gt('sequence_number', updatedTrucks.length);
+      }
+    } catch (e) {
+      console.warn('Supabase updateConvoy note:', e);
+    }
+
+    return updated;
+  },
+
+  /**
+   * Toggle whether the convoy has entered the port (علامة صح المندوب)
+   */
+  async toggleEnteredPort(convoyId: string, enteredPort: boolean): Promise<ConvoyWithDetails | null> {
+    return this.updateConvoy(convoyId, { entered_port: enteredPort });
   },
 
   /**

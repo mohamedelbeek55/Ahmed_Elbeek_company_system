@@ -7,14 +7,18 @@ import Footer from '@/components/layout/Footer';
 import { ConvoyRepository } from '@/lib/store';
 import type { ConvoyWithDetails } from '@/types/database.types';
 import { calculateElapsedDays, formatCurrency } from '@/lib/calculations';
+import EditConvoyModal from '@/components/convoys/EditConvoyModal';
+import EnteredPortCheckButton from '@/components/convoys/EnteredPortCheckButton';
 
 export default function ConvoysListPage() {
   const [convoys, setConvoys] = useState<ConvoyWithDetails[]>([]);
   const [activeTab, setActiveTab] = useState<'all' | 'rafah' | 'al_awja' | 'active' | 'completed'>('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [editTarget, setEditTarget] = useState<ConvoyWithDetails | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ConvoyWithDetails | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingPortId, setTogglingPortId] = useState<string | null>(null);
 
   useEffect(() => {
     loadConvoys();
@@ -51,6 +55,29 @@ export default function ConvoysListPage() {
     } finally {
       setIsDeleting(false);
     }
+  };
+
+  const handleToggleEnteredPort = async (convoy: ConvoyWithDetails) => {
+    const nextValue = !convoy.entered_port;
+    setTogglingPortId(convoy.id);
+    setConvoys((prev) =>
+      prev.map((c) => (c.id === convoy.id ? { ...c, entered_port: nextValue } : c))
+    );
+    try {
+      const updated = await ConvoyRepository.toggleEnteredPort(convoy.id, nextValue);
+      if (updated) {
+        setConvoys((prev) => prev.map((c) => (c.id === convoy.id ? updated : c)));
+      }
+    } catch (err) {
+      console.error('Toggle entered_port error:', err);
+      await loadConvoys();
+    } finally {
+      setTogglingPortId(null);
+    }
+  };
+
+  const handleConvoySaved = (updated: ConvoyWithDetails) => {
+    setConvoys((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
   };
 
   return (
@@ -154,7 +181,7 @@ export default function ConvoysListPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               enterKeyHint="search"
-              placeholder="بحث باسم البضاعة أو رقم القافلة..."
+              placeholder="بحث باسم البضاعة أو رقم البكاشة أو القافلة..."
               className="w-full border border-outline rounded-DEFAULT px-4 py-2.5 pr-10 font-body text-body-sm sm:text-body-md text-charcoal focus:border-primary outline-none transition min-h-[44px]"
             />
             <span className="material-symbols-outlined absolute right-3 top-2.5 text-light-on-surface-variant text-xl pointer-events-none">
@@ -174,14 +201,19 @@ export default function ConvoysListPage() {
               <span>لا توجد قوافل مطابقة لبحثك أو للفلتر المحدد.</span>
             </div>
           ) : (
-            convoys.map((convoy) => {
+              convoys.map((convoy) => {
               const nights = calculateElapsedDays(convoy.loading_date, convoy.completion_date);
               const isCompleted = convoy.status === 'completed';
+              const enteredPort = Boolean(convoy.entered_port);
 
               return (
                 <div
                   key={convoy.id}
-                  className="bg-light-surface border border-outline rounded-xl p-4 shadow-xs space-y-3"
+                  className={`border rounded-xl p-4 shadow-xs space-y-3 transition ${
+                    enteredPort && !isCompleted
+                      ? 'bg-emerald-50/40 border-emerald-300'
+                      : 'bg-light-surface border-outline'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-light-gray pb-2.5">
                     <div>
@@ -206,8 +238,35 @@ export default function ConvoysListPage() {
                     </span>
                   </div>
 
+                  {/* Port Entry Check & Status */}
+                  <div className="flex items-center justify-between gap-2">
+                    <EnteredPortCheckButton
+                      entered={enteredPort}
+                      loading={togglingPortId === convoy.id}
+                      onToggle={() => handleToggleEnteredPort(convoy)}
+                      variant="pill"
+                    />
+                    {isCompleted ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-success border border-emerald-200 text-xs font-bold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
+                        <span>معتّقة ومحسوبة</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-warning border border-amber-200 text-xs font-bold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-warning animate-pulse"></span>
+                        <span>جارية بالطريق</span>
+                      </span>
+                    )}
+                  </div>
+
                   {/* Convoy Stats Grid */}
-                  <div className="grid grid-cols-3 gap-2 text-center bg-light-surface-variant/60 p-2.5 rounded-lg text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center bg-light-surface-variant/60 p-2.5 rounded-lg text-xs">
+                    <div>
+                      <span className="text-light-on-surface-variant block mb-0.5">رقم البكاشة</span>
+                      <span className="font-bold text-charcoal tabular-nums text-xs">
+                        {convoy.bakasha_number || '—'}
+                      </span>
+                    </div>
                     <div>
                       <span className="text-light-on-surface-variant block mb-0.5">الشاحنات</span>
                       <span className="font-bold text-charcoal tabular-nums text-sm">
@@ -221,27 +280,11 @@ export default function ConvoysListPage() {
                       </span>
                     </div>
                     <div>
-                      <span className="text-light-on-surface-variant block mb-0.5">المبيت</span>
-                      <span className="font-bold text-primary tabular-nums text-sm">
-                        {nights} {nights === 1 ? 'ليلة' : 'ليالي'}
+                      <span className="text-light-on-surface-variant block mb-0.5">تاريخ البوصلة</span>
+                      <span className="font-bold text-charcoal tabular-nums text-xs">
+                        {convoy.convoy_date || '—'}
                       </span>
                     </div>
-                  </div>
-
-                  {/* Status Indicator */}
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-light-on-surface-variant font-medium">حالة البوصلة:</span>
-                    {isCompleted ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-success border border-emerald-200 font-bold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-                        <span>معتّقة ومحسوبة</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-warning border border-amber-200 font-bold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-warning animate-pulse"></span>
-                        <span>جارية بالطريق</span>
-                      </span>
-                    )}
                   </div>
 
                   {/* Touch Action Buttons */}
@@ -270,14 +313,24 @@ export default function ConvoysListPage() {
                       title="تنسيق كشف السائقين"
                     >
                       <span className="material-symbols-outlined text-lg">badge</span>
-                      <span className="text-xs">السائقين</span>
                     </Link>
 
                     <button
                       type="button"
+                      onClick={() => setEditTarget(convoy)}
+                      className="p-2.5 text-light-on-surface-variant hover:text-charcoal hover:bg-light-surface-variant rounded-DEFAULT border border-outline/70 transition min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+                      title="تعديل بيانات البوصلة"
+                      aria-label={`تعديل ${convoy.cargo_name}`}
+                    >
+                      <span className="material-symbols-outlined text-lg">edit</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setDeleteTarget(convoy)}
-                      className="p-2.5 text-light-on-surface-variant hover:text-primary hover:bg-pale-red rounded-DEFAULT border border-outline/70 transition min-h-[44px] min-w-[44px] flex items-center justify-center"
+                      className="p-2.5 text-light-on-surface-variant hover:text-primary hover:bg-pale-red rounded-DEFAULT border border-outline/70 transition min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
                       title="حذف البوصلة"
+                      aria-label={`حذف ${convoy.cargo_name}`}
                     >
                       <span className="material-symbols-outlined text-lg">delete</span>
                     </button>
@@ -294,20 +347,22 @@ export default function ConvoysListPage() {
             <table className="w-full text-right border-collapse">
               <thead>
                 <tr className="bg-charcoal text-on-primary border-b border-outline font-label text-label-md">
+                  <th scope="col" className="py-3.5 px-3 text-center w-24 whitespace-nowrap">دخلت المنفذ</th>
                   <th scope="col" className="py-3.5 px-4">البضاعة (تعريف البوصلة)</th>
-                  <th scope="col" className="py-3.5 px-4">مكان التحميل</th>
-                  <th scope="col" className="py-3.5 px-4">عدد العربيات</th>
-                  <th scope="col" className="py-3.5 px-4">تاريخ التحميل</th>
-                  <th scope="col" className="py-3.5 px-4">تاريخ التعتيق</th>
-                  <th scope="col" className="py-3.5 px-4">أيام المبيت</th>
-                  <th scope="col" className="py-3.5 px-4">الحالة</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">رقم البكاشة</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">مكان التحميل</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">عدد العربيات</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">تاريخ التحميل</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">تاريخ البوصلة</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">أيام المبيت</th>
+                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">الحالة</th>
                   <th scope="col" className="py-3.5 px-4 text-center">الإجراءات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline font-body text-body-md">
                 {convoys.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-light-on-surface-variant">
+                    <td colSpan={10} className="py-12 text-center text-light-on-surface-variant">
                       <span className="material-symbols-outlined text-4xl block mb-2 text-outline">
                         inventory_2
                       </span>
@@ -318,20 +373,44 @@ export default function ConvoysListPage() {
                   convoys.map((convoy, idx) => {
                     const nights = calculateElapsedDays(convoy.loading_date, convoy.completion_date);
                     const isCompleted = convoy.status === 'completed';
+                    const enteredPort = Boolean(convoy.entered_port);
 
                     return (
                       <tr
                         key={convoy.id}
-                        className={idx % 2 === 1 ? 'bg-light-surface-variant/40 hover:bg-light-surface-variant' : 'hover:bg-light-surface-variant/70'}
+                        className={
+                          enteredPort && !isCompleted
+                            ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
+                            : idx % 2 === 1
+                            ? 'bg-light-surface-variant/40 hover:bg-light-surface-variant'
+                            : 'hover:bg-light-surface-variant/70'
+                        }
                       >
+                        <td className="py-4 px-3 text-center">
+                          <EnteredPortCheckButton
+                            entered={enteredPort}
+                            loading={togglingPortId === convoy.id}
+                            onToggle={() => handleToggleEnteredPort(convoy)}
+                            variant="compact"
+                          />
+                        </td>
                         <td className="py-4 px-4 font-semibold text-charcoal">
                           <Link href={`/convoys/${convoy.id}`} className="hover:text-primary transition flex flex-col">
                             <span className="font-bold text-body-lg">{convoy.cargo_name}</span>
                             <span className="text-xs text-light-on-surface-variant tabular-nums">{convoy.convoy_number}</span>
                           </Link>
                         </td>
+                        <td className="py-4 px-4 tabular-nums">
+                          {convoy.bakasha_number ? (
+                            <span className="font-bold text-charcoal bg-light-surface-variant px-2.5 py-1 rounded border border-outline/60 text-xs">
+                              {convoy.bakasha_number}
+                            </span>
+                          ) : (
+                            <span className="text-light-on-surface-variant text-xs">—</span>
+                          )}
+                        </td>
                         <td className="py-4 px-4">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-label-sm font-label font-semibold ${
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-label-sm font-label font-semibold whitespace-nowrap ${
                             convoy.location_id === 'rafah'
                               ? 'bg-red-50 text-primary border border-red-200'
                               : 'bg-amber-50 text-warning border border-amber-200'
@@ -340,25 +419,25 @@ export default function ConvoysListPage() {
                             <span>{convoy.location_id === 'rafah' ? 'ميناء رفح' : 'ميناء العوجة'}</span>
                           </span>
                         </td>
-                        <td className="py-4 px-4 tabular-nums font-bold text-charcoal">
+                        <td className="py-4 px-4 tabular-nums font-bold text-charcoal whitespace-nowrap">
                           {convoy.truck_count} عربيات
                         </td>
-                        <td className="py-4 px-4 tabular-nums text-light-on-surface-variant">
+                        <td className="py-4 px-4 tabular-nums text-light-on-surface-variant whitespace-nowrap">
                           {convoy.loading_date}
                         </td>
-                        <td className="py-4 px-4 tabular-nums">
-                          {convoy.completion_date ? (
-                            <span className="text-light-on-surface-variant">{convoy.completion_date}</span>
+                        <td className="py-4 px-4 tabular-nums whitespace-nowrap">
+                          {convoy.convoy_date ? (
+                            <span className="font-semibold text-charcoal">{convoy.convoy_date}</span>
                           ) : (
-                            <span className="text-warning font-semibold">قيد التشغيل</span>
+                            <span className="text-light-on-surface-variant text-xs">—</span>
                           )}
                         </td>
-                        <td className="py-4 px-4 tabular-nums font-bold">
+                        <td className="py-4 px-4 tabular-nums font-bold whitespace-nowrap">
                           <span className={isCompleted ? 'text-charcoal' : 'text-primary'}>
                             {nights} {nights === 1 ? 'يوم' : 'أيام'}
                           </span>
                         </td>
-                        <td className="py-4 px-4">
+                        <td className="py-4 px-4 whitespace-nowrap">
                           {isCompleted ? (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label bg-emerald-50 text-success border border-emerald-200">
                               <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
@@ -372,12 +451,12 @@ export default function ConvoysListPage() {
                           )}
                         </td>
                         <td className="py-4 px-4 text-center">
-                          <div className="flex items-center justify-center gap-2">
+                          <div className="flex items-center justify-center gap-1.5">
                             {isCompleted ? (
                               <>
                                 <Link
                                   href={`/convoys/${convoy.id}/statement`}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-light-surface-variant hover:bg-pale-red text-charcoal hover:text-primary font-label text-label-sm transition border border-outline"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-light-surface-variant hover:bg-pale-red text-charcoal hover:text-primary font-label text-label-sm transition border border-outline whitespace-nowrap"
                                   title="عرض بيان الحساب المعتمد"
                                 >
                                   <span className="material-symbols-outlined text-base">picture_as_pdf</span>
@@ -395,10 +474,10 @@ export default function ConvoysListPage() {
                               <>
                                 <Link
                                   href={`/convoys/${convoy.id}`}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-DEFAULT bg-primary hover:bg-opacity-95 text-on-primary font-label text-label-sm font-bold shadow-xs transition"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-primary hover:bg-opacity-95 text-on-primary font-label text-label-sm font-bold shadow-xs transition whitespace-nowrap"
                                 >
                                   <span className="material-symbols-outlined text-base">local_shipping</span>
-                                  <span>تعتيق وحساب</span>
+                                  <span>تعتيق</span>
                                 </Link>
                                 <Link
                                   href={`/convoys/${convoy.id}/drivers`}
@@ -409,12 +488,23 @@ export default function ConvoysListPage() {
                                 </Link>
                               </>
                             )}
+                            {/* Edit Convoy Action */}
+                            <button
+                              type="button"
+                              onClick={() => setEditTarget(convoy)}
+                              className="p-2 rounded-DEFAULT text-light-on-surface-variant hover:text-charcoal hover:bg-light-surface-variant transition cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center"
+                              title="تعديل بيانات البوصلة"
+                              aria-label={`تعديل ${convoy.cargo_name}`}
+                            >
+                              <span className="material-symbols-outlined text-lg">edit</span>
+                            </button>
                             {/* Admin Delete Action */}
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(convoy)}
-                              className="p-1.5 rounded-DEFAULT text-light-on-surface-variant hover:text-primary hover:bg-pale-red transition cursor-pointer"
+                              className="p-2 rounded-DEFAULT text-light-on-surface-variant hover:text-primary hover:bg-pale-red transition cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center"
                               title="حذف البوصلة من النظام"
+                              aria-label={`حذف ${convoy.cargo_name}`}
                             >
                               <span className="material-symbols-outlined text-lg">delete</span>
                             </button>
@@ -430,6 +520,13 @@ export default function ConvoysListPage() {
         </div>
 
       </main>
+
+      {/* Edit Convoy Modal */}
+      <EditConvoyModal
+        convoy={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSaved={handleConvoySaved}
+      />
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (

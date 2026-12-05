@@ -395,5 +395,77 @@ console.log('🧪 Starting Ahmed Elbeek System Automated Test Suite...\n');
   console.log('✓ Test 12 Passed: 100% backward compatibility with legacy custom cost records (defaults to fixed amount)');
 }
 
-console.log('\n🎉 ALL 12 AUTOMATED TESTS PASSED SUCCESSFULLY!');
+// Test 13: Convoy Metadata Unpacking (bakasha_number, convoy_date, entered_port) & Reference Date Isolation
+{
+  function parseConvoyMetaTest(raw) {
+    let cleanRoute = typeof raw.route_notes === 'string' ? raw.route_notes : null;
+    let fallbackMeta = null;
+    if (cleanRoute && cleanRoute.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(cleanRoute);
+        if (parsed && typeof parsed === 'object' && ('bakasha_number' in parsed || 'convoy_date' in parsed || 'entered_port' in parsed || 'route' in parsed)) {
+          cleanRoute = typeof parsed.route === 'string' ? parsed.route : null;
+          fallbackMeta = {
+            bakasha_number: parsed.bakasha_number ?? null,
+            convoy_date: parsed.convoy_date ?? null,
+            entered_port: Boolean(parsed.entered_port),
+          };
+        }
+      } catch {}
+    }
+    const hasNativeBakasha = raw.bakasha_number !== undefined && raw.bakasha_number !== null && raw.bakasha_number !== '';
+    const hasNativeDate = raw.convoy_date !== undefined && raw.convoy_date !== null && raw.convoy_date !== '';
+    return {
+      ...raw,
+      route_notes: cleanRoute,
+      bakasha_number: hasNativeBakasha ? String(raw.bakasha_number) : (fallbackMeta?.bakasha_number ?? (raw.bakasha_number ?? null)),
+      convoy_date: hasNativeDate ? String(raw.convoy_date) : (fallbackMeta?.convoy_date ?? (raw.convoy_date ?? null)),
+      entered_port: raw.entered_port === true || fallbackMeta?.entered_port === true,
+    };
+  }
+
+  // 13a. JSON fallback metadata in route_notes (un-migrated Supabase schema)
+  const fallbackRow = {
+    id: 'c-1',
+    cargo_name: '1 فول جديدة',
+    loading_date: '2026-11-29',
+    completion_date: '2026-12-05',
+    truck_count: 1,
+    route_notes: JSON.stringify({
+      route: 'ميناء العوجة ⟵ ميناء الإسكندرية البحري',
+      bakasha_number: 'BK-902',
+      convoy_date: '2026-11-12',
+      entered_port: true,
+    }),
+  };
+  const parsedFallback = parseConvoyMetaTest(fallbackRow);
+  assert.strictEqual(parsedFallback.route_notes, 'ميناء العوجة ⟵ ميناء الإسكندرية البحري');
+  assert.strictEqual(parsedFallback.bakasha_number, 'BK-902');
+  assert.strictEqual(parsedFallback.convoy_date, '2026-11-12');
+  assert.strictEqual(parsedFallback.entered_port, true);
+
+  // 13b. Native DB columns take priority and preserve clean route_notes
+  const nativeRow = {
+    id: 'c-2',
+    cargo_name: '2 عربية دقيق',
+    loading_date: '2026-11-29',
+    completion_date: '2026-12-05',
+    truck_count: 2,
+    bakasha_number: '55110',
+    convoy_date: '2026-11-20',
+    entered_port: false,
+    route_notes: 'ميناء رفح ⟵ ميناء الإسكندرية البحري',
+  };
+  const parsedNative = parseConvoyMetaTest(nativeRow);
+  assert.strictEqual(parsedNative.bakasha_number, '55110');
+  assert.strictEqual(parsedNative.convoy_date, '2026-11-20');
+  assert.strictEqual(parsedNative.entered_port, false);
+
+  // 13c. Reference convoy_date does NOT alter accommodation nights rule (uses loading_date -> completion_date)
+  const nightsFromLoading = calculateElapsedDays(nativeRow.loading_date, nativeRow.completion_date);
+  assert.strictEqual(nightsFromLoading, 5, 'Accommodation nights must strictly use loading_date to completion_date');
+  console.log('✓ Test 13 Passed: Convoy metadata (bakasha_number, convoy_date, entered_port) & reference date isolation');
+}
+
+console.log('\n🎉 ALL 13 AUTOMATED TESTS PASSED SUCCESSFULLY!');
 
