@@ -467,5 +467,76 @@ console.log('🧪 Starting Ahmed Elbeek System Automated Test Suite...\n');
   console.log('✓ Test 13 Passed: Convoy metadata (bakasha_number, convoy_date, entered_port) & reference date isolation');
 }
 
-console.log('\n🎉 ALL 13 AUTOMATED TESTS PASSED SUCCESSFULLY!');
+// Test 14: Sorting Convoys by Lowest Bakasha Number First (e.g. 2491414 before 2491544)
+{
+  function normalizeDigits(input) {
+    return input
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+  }
+
+  function compareBakashaValue(aVal, bVal) {
+    const aClean = normalizeDigits((aVal || '').trim());
+    const bClean = normalizeDigits((bVal || '').trim());
+    const aHas = aClean.length > 0;
+    const bHas = bClean.length > 0;
+    if (!aHas && !bHas) return 0;
+    if (aHas && !bHas) return -1;
+    if (!aHas && bHas) return 1;
+
+    const aDigitsMatch = aClean.match(/\d+/g);
+    const bDigitsMatch = bClean.match(/\d+/g);
+    const aDigits = aDigitsMatch ? aDigitsMatch.join('').replace(/^0+(?=\d)/, '') : '';
+    const bDigits = bDigitsMatch ? bDigitsMatch.join('').replace(/^0+(?=\d)/, '') : '';
+    if (aDigits && bDigits) {
+      if (aDigits.length !== bDigits.length) return aDigits.length - bDigits.length;
+      if (aDigits !== bDigits) return aDigits < bDigits ? -1 : 1;
+      return aClean.localeCompare(bClean, 'ar');
+    }
+    if (aDigits && !bDigits) return -1;
+    if (!aDigits && bDigits) return 1;
+    return aClean.localeCompare(bClean, 'ar', { numeric: true });
+  }
+
+  function sortConvoysByBakasha(items, options) {
+    const activeFirst = options?.activeFirst ?? false;
+    return [...items].sort((a, b) => {
+      if (activeFirst) {
+        const aActive = a.status === 'active' ? 0 : 1;
+        const bActive = b.status === 'active' ? 0 : 1;
+        if (aActive !== bActive) return aActive - bActive;
+      }
+      const bakashaDiff = compareBakashaValue(a.bakasha_number, b.bakasha_number);
+      if (bakashaDiff !== 0) return bakashaDiff;
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    });
+  }
+
+  const sample = [
+    { id: 'unnumbered-old', status: 'active', bakasha_number: null, created_at: '2026-12-01T10:00:00Z' },
+    { id: 'higher', status: 'active', bakasha_number: '2491544', created_at: '2026-12-05T10:00:00Z' },
+    { id: 'completed-smaller', status: 'completed', bakasha_number: '2490001', created_at: '2026-11-20T10:00:00Z' },
+    { id: 'arabic-smallest', status: 'active', bakasha_number: '٢٤٩١٤٠٠', created_at: '2026-12-02T10:00:00Z' },
+    { id: 'lower', status: 'active', bakasha_number: '2491414', created_at: '2026-12-03T10:00:00Z' },
+    { id: 'short-num', status: 'active', bakasha_number: '999999', created_at: '2026-12-04T10:00:00Z' },
+    { id: 'unnumbered-new', status: 'active', bakasha_number: '', created_at: '2026-12-06T10:00:00Z' },
+  ];
+
+  // Global numeric ascending (for /convoys): smaller bakasha numbers come first regardless of string length/digits
+  const globalSorted = sortConvoysByBakasha(sample);
+  assert.deepStrictEqual(
+    globalSorted.map((c) => c.id),
+    ['short-num', 'completed-smaller', 'arabic-smallest', 'lower', 'higher', 'unnumbered-new', 'unnumbered-old']
+  );
+
+  // Dashboard activeFirst ascending (active convoys sorted lowest bakasha first, then completed, unnumbered after)
+  const dashboardSorted = sortConvoysByBakasha(sample, { activeFirst: true });
+  assert.deepStrictEqual(
+    dashboardSorted.map((c) => c.id),
+    ['short-num', 'arabic-smallest', 'lower', 'higher', 'unnumbered-new', 'unnumbered-old', 'completed-smaller']
+  );
+  console.log('✓ Test 14 Passed: Lowest bakasha_number ascending sort (2491414 before 2491544, Arabic numerals & active-first)');
+}
+
+console.log('\n🎉 ALL 14 AUTOMATED TESTS PASSED SUCCESSFULLY!');
 

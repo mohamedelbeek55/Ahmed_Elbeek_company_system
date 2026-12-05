@@ -156,7 +156,7 @@ export default function EditConvoyModal({ convoy, onClose, onSaved }: EditConvoy
           {/* Bakasha Number */}
           <div>
             <label htmlFor="edit-bakasha-number" className="block font-label text-label-md text-charcoal mb-1.5 font-bold">
-              رقم البكاشة
+              رقم البكاشه
             </label>
             <input
               id="edit-bakasha-number"
@@ -165,7 +165,7 @@ export default function EditConvoyModal({ convoy, onClose, onSaved }: EditConvoy
               enterKeyHint="next"
               value={bakashaNumber}
               onChange={(e) => setBakashaNumber(e.target.value)}
-              placeholder="مثال: 45821 (اختياري)"
+              placeholder="مثال: 2491414 (اختياري)"
               className="w-full border-2 border-outline rounded-DEFAULT px-3.5 py-2.5 font-body text-body-md font-semibold tabular-nums text-charcoal focus:border-primary outline-none transition min-h-[46px]"
             />
           </div>

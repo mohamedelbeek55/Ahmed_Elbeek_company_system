@@ -111,10 +111,10 @@ export default function CreateConvoyPage() {
               </span>
             </div>
 
-            {/* Field: Bakasha Number (رقم البكاشة) */}
+            {/* Field: Bakasha Number (رقم البكاشه) */}
             <div>
               <label htmlFor="new-bakasha-number" className="block font-label text-label-md sm:text-label-lg text-charcoal mb-2">
-                رقم البكاشة <span className="text-xs text-light-on-surface-variant font-normal">(اختياري)</span>
+                رقم البكاشه <span className="text-xs text-light-on-surface-variant font-normal">(اختياري)</span>
               </label>
               <input
                 id="new-bakasha-number"
@@ -124,7 +124,7 @@ export default function CreateConvoyPage() {
                 autoComplete="off"
                 value={bakashaNumber}
                 onChange={(e) => setBakashaNumber(e.target.value)}
-                placeholder="أدخل رقم البكاشة (مثال: 45821)"
+                placeholder="أدخل رقم البكاشه (مثال: 2491414)"
                 className="w-full border-2 border-outline rounded-DEFAULT px-4 py-3 sm:py-3.5 font-body text-body-md sm:text-body-lg font-semibold tabular-nums text-charcoal focus:border-primary outline-none transition min-h-[48px]"
               />
               <span className="block text-body-sm text-light-on-surface-variant mt-1.5">

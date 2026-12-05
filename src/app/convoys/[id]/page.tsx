@@ -223,7 +223,7 @@ export default function ConvoyDetailsPage() {
 
                 {convoy.bakasha_number && (
                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-label-sm font-label font-bold bg-light-surface-variant text-charcoal border border-outline tabular-nums">
-                    <span>رقم البكاشة: {convoy.bakasha_number}</span>
+                    <span>رقم البكاشه: {convoy.bakasha_number}</span>
                   </span>
                 )}
 
