@@ -96,6 +96,7 @@ export default function DashboardPage() {
 
   // Statements count
   const totalDocuments = convoys.reduce((sum, c) => sum + (c.documents?.length || 0), 0);
+  const quickPendingActiveConvoys = convoys.filter((c) => c.status === 'active' && !c.entered_port);
   const pendingPortConvoys = convoys.filter((c) => !c.entered_port);
   const enteredPortConvoys = convoys.filter((c) => Boolean(c.entered_port));
   const enteredPendingUnloadingCount = enteredPortConvoys.filter((c) => c.status !== 'completed').length;
@@ -364,7 +365,7 @@ export default function DashboardPage() {
     <>
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6 sm:py-8">
         
         {/* Welcome & Fast Action Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 sm:mb-8 bg-light-surface p-4 sm:p-6 rounded-xl border border-outline shadow-xs">
@@ -391,6 +392,99 @@ export default function DashboardPage() {
             </Link>
           </div>
         </div>
+
+        {/* Quick-Glance Convoys Outside Port Card (All Screens, Branded Crimson Layout) */}
+        {!loading && (
+          <section
+            aria-label="عربيات خارج المعبر"
+            className="bg-light-surface border-2 border-red-200 rounded-xl p-3.5 sm:p-6 mb-6 sm:mb-8 shadow-xs"
+          >
+            {/* Card Header */}
+            <div className="flex items-center justify-between gap-3 border-b border-light-gray pb-3 mb-3.5 sm:mb-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-pale-red text-primary flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-xl sm:text-2xl">local_shipping</span>
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-headline text-headline-sm sm:text-headline-md font-bold text-charcoal leading-tight">
+                    عربيات خارج المعبر
+                  </h3>
+                  <p className="font-body text-xs sm:text-body-sm text-light-on-surface-variant mt-0.5">
+                    البوصلات الجارية التي لم تدخل المنفذ بعد — مرتبة تصاعدياً برقم البكاشه
+                  </p>
+                </div>
+              </div>
+
+              <span className="px-3 py-1 bg-red-50 text-primary font-label text-xs sm:text-label-sm font-bold rounded-full border border-red-200 tabular-nums shrink-0">
+                {quickPendingActiveConvoys.length} {quickPendingActiveConvoys.length >= 3 && quickPendingActiveConvoys.length <= 10 ? 'بوصلات' : 'بوصلة'}
+              </span>
+            </div>
+
+            {quickPendingActiveConvoys.length === 0 ? (
+              <div className="py-5 px-4 text-center rounded-lg border border-emerald-200 bg-emerald-50/50 text-emerald-800 text-xs sm:text-body-sm font-bold flex items-center justify-center gap-2">
+                <span className="material-symbols-outlined text-lg text-success">check_circle</span>
+                <span>جميع البوصلات الجارية دخلت المنفذ ✓</span>
+              </div>
+            ) : (
+              <div className="border border-red-200/90 rounded-lg overflow-hidden">
+                <table className="w-full table-fixed sm:table-auto text-right border-collapse">
+                  <thead>
+                    <tr className="bg-primary text-on-primary font-label text-[11px] sm:text-label-md">
+                      <th scope="col" className="py-2.5 sm:py-3 px-1 sm:px-3 text-center w-8 sm:w-14">#</th>
+                      <th scope="col" className="py-2.5 sm:py-3 px-2 sm:px-4">البوصلة</th>
+                      <th scope="col" className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center w-[76px] sm:w-44 whitespace-nowrap">رقم البكاشه</th>
+                      <th scope="col" className="py-2.5 sm:py-3 px-2 sm:px-4 text-left w-[82px] sm:w-44 whitespace-nowrap">تاريخ البوصلة</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-red-100 text-xs sm:text-body-md">
+                    {quickPendingActiveConvoys.map((convoy, idx) => (
+                      <tr
+                        key={convoy.id}
+                        className={`transition ${
+                          idx % 2 === 1
+                            ? 'bg-pale-red/20 hover:bg-pale-red/40'
+                            : 'bg-white hover:bg-pale-red/25'
+                        }`}
+                      >
+                        <td className="py-2.5 sm:py-3 px-1 sm:px-3 text-center align-middle">
+                          <span className="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-pale-red text-primary font-bold text-[11px] sm:text-xs tabular-nums">
+                            {idx + 1}
+                          </span>
+                        </td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-4 align-middle min-w-0">
+                          <Link
+                            href={`/convoys/${convoy.id}`}
+                            className="font-bold text-charcoal hover:text-primary transition block break-words leading-snug text-xs sm:text-body-md"
+                          >
+                            {convoy.cargo_name}
+                          </Link>
+                        </td>
+                        <td className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center align-middle">
+                          {convoy.bakasha_number ? (
+                            <span className="inline-block bg-pale-red/70 text-primary border border-red-200 px-1.5 sm:px-2.5 py-0.5 rounded font-bold text-[11px] sm:text-xs tabular-nums break-all">
+                              {convoy.bakasha_number}
+                            </span>
+                          ) : (
+                            <span className="text-light-on-surface-variant text-xs">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-4 text-left align-middle tabular-nums whitespace-nowrap">
+                          {convoy.convoy_date ? (
+                            <span className="text-[11px] sm:text-body-sm font-semibold text-charcoal">
+                              {convoy.convoy_date}
+                            </span>
+                          ) : (
+                            <span className="text-light-on-surface-variant text-xs">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Quick Glanceable Metrics */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
