@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
-import { ConvoyRepository } from '@/lib/store';
+import { ConvoyRepository, sortConvoysByBakasha } from '@/lib/store';
 import type { ConvoyWithDetails } from '@/types/database.types';
 import { calculateElapsedDays, formatCurrency } from '@/lib/calculations';
 import EditConvoyModal from '@/components/convoys/EditConvoyModal';
@@ -77,7 +77,9 @@ export default function ConvoysListPage() {
   };
 
   const handleConvoySaved = (updated: ConvoyWithDetails) => {
-    setConvoys((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    setConvoys((prev) =>
+      sortConvoysByBakasha(prev.map((c) => (c.id === updated.id ? updated : c)))
+    );
   };
 
   return (
@@ -181,7 +183,7 @@ export default function ConvoysListPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               enterKeyHint="search"
-              placeholder="بحث باسم البضاعة أو رقم البكاشة أو القافلة..."
+              placeholder="بحث باسم البضاعة أو رقم البكاشه أو القافلة..."
               className="w-full border border-outline rounded-DEFAULT px-4 py-2.5 pr-10 font-body text-body-sm sm:text-body-md text-charcoal focus:border-primary outline-none transition min-h-[44px]"
             />
             <span className="material-symbols-outlined absolute right-3 top-2.5 text-light-on-surface-variant text-xl pointer-events-none">
@@ -262,7 +264,7 @@ export default function ConvoysListPage() {
                   {/* Convoy Stats Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center bg-light-surface-variant/60 p-2.5 rounded-lg text-xs">
                     <div>
-                      <span className="text-light-on-surface-variant block mb-0.5">رقم البكاشة</span>
+                      <span className="text-light-on-surface-variant block mb-0.5">رقم البكاشه</span>
                       <span className="font-bold text-charcoal tabular-nums text-xs">
                         {convoy.bakasha_number || '—'}
                       </span>
@@ -347,16 +349,16 @@ export default function ConvoysListPage() {
             <table className="w-full text-right border-collapse">
               <thead>
                 <tr className="bg-charcoal text-on-primary border-b border-outline font-label text-label-md">
-                  <th scope="col" className="py-3.5 px-3 text-center w-24 whitespace-nowrap">دخلت المنفذ</th>
-                  <th scope="col" className="py-3.5 px-4">البضاعة (تعريف البوصلة)</th>
-                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">رقم البكاشة</th>
-                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">مكان التحميل</th>
-                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">عدد العربيات</th>
-                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">تاريخ التحميل</th>
-                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">تاريخ البوصلة</th>
-                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">أيام المبيت</th>
-                  <th scope="col" className="py-3.5 px-4 whitespace-nowrap">الحالة</th>
-                  <th scope="col" className="py-3.5 px-4 text-center">الإجراءات</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 text-center w-20 whitespace-nowrap">دخلت المنفذ</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-4">البضاعة (تعريف البوصلة)</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 whitespace-nowrap">رقم البكاشه</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 whitespace-nowrap">مكان التحميل</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 whitespace-nowrap">عدد العربيات</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 whitespace-nowrap">تاريخ التحميل</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 whitespace-nowrap">تاريخ البوصلة</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 whitespace-nowrap">أيام المبيت</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 whitespace-nowrap">الحالة</th>
+                  <th scope="col" className="py-3.5 px-2.5 xl:px-3 text-center whitespace-nowrap">الإجراءات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline font-body text-body-md">
@@ -386,7 +388,7 @@ export default function ConvoysListPage() {
                             : 'hover:bg-light-surface-variant/70'
                         }
                       >
-                        <td className="py-4 px-3 text-center">
+                        <td className="py-3.5 px-2.5 xl:px-3 text-center">
                           <EnteredPortCheckButton
                             entered={enteredPort}
                             loading={togglingPortId === convoy.id}
@@ -394,23 +396,23 @@ export default function ConvoysListPage() {
                             variant="compact"
                           />
                         </td>
-                        <td className="py-4 px-4 font-semibold text-charcoal">
+                        <td className="py-3.5 px-2.5 xl:px-4 font-semibold text-charcoal">
                           <Link href={`/convoys/${convoy.id}`} className="hover:text-primary transition flex flex-col">
-                            <span className="font-bold text-body-lg">{convoy.cargo_name}</span>
-                            <span className="text-xs text-light-on-surface-variant tabular-nums">{convoy.convoy_number}</span>
+                            <span className="font-bold text-body-md xl:text-body-lg">{convoy.cargo_name}</span>
+                            <span className="text-xs text-light-on-surface-variant tabular-nums whitespace-nowrap">{convoy.convoy_number}</span>
                           </Link>
                         </td>
-                        <td className="py-4 px-4 tabular-nums">
+                        <td className="py-3.5 px-2.5 xl:px-3 tabular-nums whitespace-nowrap">
                           {convoy.bakasha_number ? (
-                            <span className="font-bold text-charcoal bg-light-surface-variant px-2.5 py-1 rounded border border-outline/60 text-xs">
+                            <span className="font-bold text-charcoal bg-light-surface-variant px-2 py-1 rounded border border-outline/60 text-xs">
                               {convoy.bakasha_number}
                             </span>
                           ) : (
                             <span className="text-light-on-surface-variant text-xs">—</span>
                           )}
                         </td>
-                        <td className="py-4 px-4">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-label-sm font-label font-semibold whitespace-nowrap ${
+                        <td className="py-3.5 px-2.5 xl:px-3">
+                          <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-label font-semibold whitespace-nowrap ${
                             convoy.location_id === 'rafah'
                               ? 'bg-red-50 text-primary border border-red-200'
                               : 'bg-amber-50 text-warning border border-amber-200'
@@ -419,44 +421,44 @@ export default function ConvoysListPage() {
                             <span>{convoy.location_id === 'rafah' ? 'ميناء رفح' : 'ميناء العوجة'}</span>
                           </span>
                         </td>
-                        <td className="py-4 px-4 tabular-nums font-bold text-charcoal whitespace-nowrap">
+                        <td className="py-3.5 px-2.5 xl:px-3 tabular-nums font-bold text-charcoal whitespace-nowrap text-body-sm">
                           {convoy.truck_count} عربيات
                         </td>
-                        <td className="py-4 px-4 tabular-nums text-light-on-surface-variant whitespace-nowrap">
+                        <td className="py-3.5 px-2.5 xl:px-3 tabular-nums text-light-on-surface-variant whitespace-nowrap text-body-sm">
                           {convoy.loading_date}
                         </td>
-                        <td className="py-4 px-4 tabular-nums whitespace-nowrap">
+                        <td className="py-3.5 px-2.5 xl:px-3 tabular-nums whitespace-nowrap text-body-sm">
                           {convoy.convoy_date ? (
                             <span className="font-semibold text-charcoal">{convoy.convoy_date}</span>
                           ) : (
                             <span className="text-light-on-surface-variant text-xs">—</span>
                           )}
                         </td>
-                        <td className="py-4 px-4 tabular-nums font-bold whitespace-nowrap">
+                        <td className="py-3.5 px-2.5 xl:px-3 tabular-nums font-bold whitespace-nowrap text-body-sm">
                           <span className={isCompleted ? 'text-charcoal' : 'text-primary'}>
                             {nights} {nights === 1 ? 'يوم' : 'أيام'}
                           </span>
                         </td>
-                        <td className="py-4 px-4 whitespace-nowrap">
+                        <td className="py-3.5 px-2.5 xl:px-3 whitespace-nowrap">
                           {isCompleted ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label bg-emerald-50 text-success border border-emerald-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-label bg-emerald-50 text-success border border-emerald-200">
                               <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-                              <span>معتّقة ومحسوبة</span>
+                              <span>معتّقة</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label bg-amber-50 text-warning border border-amber-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-label bg-amber-50 text-warning border border-amber-200">
                               <span className="w-1.5 h-1.5 rounded-full bg-warning animate-pulse"></span>
-                              <span>جارية بالطريق</span>
+                              <span>جارية</span>
                             </span>
                           )}
                         </td>
-                        <td className="py-4 px-4 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
+                        <td className="py-3.5 px-2.5 xl:px-3 text-center">
+                          <div className="flex items-center justify-center gap-1">
                             {isCompleted ? (
                               <>
                                 <Link
                                   href={`/convoys/${convoy.id}/statement`}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-light-surface-variant hover:bg-pale-red text-charcoal hover:text-primary font-label text-label-sm transition border border-outline whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-DEFAULT bg-light-surface-variant hover:bg-pale-red text-charcoal hover:text-primary font-label text-xs font-bold transition border border-outline whitespace-nowrap"
                                   title="عرض بيان الحساب المعتمد"
                                 >
                                   <span className="material-symbols-outlined text-base">picture_as_pdf</span>
@@ -464,7 +466,7 @@ export default function ConvoysListPage() {
                                 </Link>
                                 <Link
                                   href={`/convoys/${convoy.id}/drivers`}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-DEFAULT hover:bg-light-surface-variant text-charcoal font-label text-label-sm transition border border-outline"
+                                  className="inline-flex items-center justify-center p-1.5 rounded-DEFAULT hover:bg-light-surface-variant text-charcoal transition border border-outline min-h-[34px] min-w-[34px]"
                                   title="تنسيق السائقين"
                                 >
                                   <span className="material-symbols-outlined text-base">badge</span>
@@ -474,14 +476,14 @@ export default function ConvoysListPage() {
                               <>
                                 <Link
                                   href={`/convoys/${convoy.id}`}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-primary hover:bg-opacity-95 text-on-primary font-label text-label-sm font-bold shadow-xs transition whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-DEFAULT bg-primary hover:bg-opacity-95 text-on-primary font-label text-xs font-bold shadow-xs transition whitespace-nowrap"
                                 >
                                   <span className="material-symbols-outlined text-base">local_shipping</span>
                                   <span>تعتيق</span>
                                 </Link>
                                 <Link
                                   href={`/convoys/${convoy.id}/drivers`}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-DEFAULT hover:bg-light-surface-variant text-charcoal font-label text-label-sm transition border border-outline"
+                                  className="inline-flex items-center justify-center p-1.5 rounded-DEFAULT hover:bg-light-surface-variant text-charcoal transition border border-outline min-h-[34px] min-w-[34px]"
                                   title="تنسيق السائقين"
                                 >
                                   <span className="material-symbols-outlined text-base">badge</span>

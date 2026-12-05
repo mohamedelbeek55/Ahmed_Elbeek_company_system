@@ -200,6 +200,74 @@ async function persistConvoyToSupabase(
   return (supabase as any).from('convoys').update(fallbackPayload).eq('id', convoyId).select().single();
 }
 
+function normalizeDigits(input: string): string {
+  return input
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
+/**
+ * Compares two bakasha numbers ascending (smallest number first, e.g. 2491414 before 2491544).
+ * Empty / unset bakasha numbers always sort after populated ones.
+ */
+export function compareBakashaValue(aVal?: string | null, bVal?: string | null): number {
+  const aClean = normalizeDigits((aVal || '').trim());
+  const bClean = normalizeDigits((bVal || '').trim());
+
+  const aHas = aClean.length > 0;
+  const bHas = bClean.length > 0;
+
+  if (!aHas && !bHas) return 0;
+  if (aHas && !bHas) return -1;
+  if (!aHas && bHas) return 1;
+
+  const aDigitsMatch = aClean.match(/\d+/g);
+  const bDigitsMatch = bClean.match(/\d+/g);
+  const aDigits = aDigitsMatch ? aDigitsMatch.join('').replace(/^0+(?=\d)/, '') : '';
+  const bDigits = bDigitsMatch ? bDigitsMatch.join('').replace(/^0+(?=\d)/, '') : '';
+
+  if (aDigits && bDigits) {
+    if (aDigits.length !== bDigits.length) {
+      return aDigits.length - bDigits.length;
+    }
+    if (aDigits !== bDigits) {
+      return aDigits < bDigits ? -1 : 1;
+    }
+    return aClean.localeCompare(bClean, 'ar');
+  }
+
+  if (aDigits && !bDigits) return -1;
+  if (!aDigits && bDigits) return 1;
+
+  return aClean.localeCompare(bClean, 'ar', { numeric: true });
+}
+
+/**
+ * Sorts convoys ascending by lowest bakasha_number first.
+ * Optionally keeps active convoys ahead of completed/cancelled ones (for Dashboard view).
+ * Tie-breaker: newest created_at first.
+ */
+export function sortConvoysByBakasha(
+  items: ConvoyWithDetails[],
+  options?: { activeFirst?: boolean }
+): ConvoyWithDetails[] {
+  const activeFirst = options?.activeFirst ?? false;
+  return [...items].sort((a, b) => {
+    if (activeFirst) {
+      const aActive = a.status === 'active' ? 0 : 1;
+      const bActive = b.status === 'active' ? 0 : 1;
+      if (aActive !== bActive) return aActive - bActive;
+    }
+
+    const bakashaDiff = compareBakashaValue(a.bakasha_number, b.bakasha_number);
+    if (bakashaDiff !== 0) return bakashaDiff;
+
+    const aTime = new Date(a.created_at || 0).getTime();
+    const bTime = new Date(b.created_at || 0).getTime();
+    return bTime - aTime;
+  });
+}
+
 /**
  * Robust parser for calculation metadata.
  * Unpacks custom_items and port_demurrage from JSON in additional_expenses_notes if needed.
@@ -316,13 +384,15 @@ export const ConvoyRepository = {
               !c.id.startsWith('convoy-4')
           );
 
+        const sortedAll = sortConvoysByBakasha(cleaned as ConvoyWithDetails[]);
+
         if (!filters?.search) {
-          setLocalConvoys(cleaned as ConvoyWithDetails[]);
-          return cleaned as ConvoyWithDetails[];
+          setLocalConvoys(sortedAll);
+          return sortedAll;
         }
 
         const term = filters.search.trim().toLowerCase();
-        return (cleaned as ConvoyWithDetails[]).filter(
+        return sortedAll.filter(
           (c) =>
             c.cargo_name.toLowerCase().includes(term) ||
             c.convoy_number.toLowerCase().includes(term) ||
@@ -354,7 +424,7 @@ export const ConvoyRepository = {
       );
     }
 
-    return items;
+    return sortConvoysByBakasha(items);
   },
 
   /**
