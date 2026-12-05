@@ -397,13 +397,13 @@ export default function DashboardPage() {
         {!loading && (
           <section
             aria-label="عربيات خارج المعبر"
-            className="bg-light-surface border border-outline border-t-[3px] border-t-primary rounded-xl p-3.5 sm:p-6 mb-6 sm:mb-8 shadow-xs"
+            className="bg-light-surface border border-outline border-t-[3px] border-t-primary rounded-xl overflow-hidden sm:p-6 mb-6 sm:mb-8 shadow-xs"
           >
             {/* Card Header */}
-            <div className="flex items-center justify-between gap-3 border-b border-outline/80 pb-3 mb-3.5 sm:mb-4">
+            <div className="flex items-center justify-between gap-3 px-3.5 py-3 sm:px-0 sm:pt-0 sm:pb-3 sm:mb-4 border-b border-outline/80">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-charcoal text-on-primary flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-xl sm:text-2xl">local_shipping</span>
+                <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-charcoal text-on-primary flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-lg sm:text-2xl">local_shipping</span>
                 </span>
                 <h3 className="font-headline text-headline-sm sm:text-headline-md font-bold text-charcoal leading-tight truncate">
                   عربيات خارج المعبر
@@ -419,13 +419,13 @@ export default function DashboardPage() {
             </div>
 
             {quickPendingActiveConvoys.length === 0 ? (
-              <div className="py-5 px-4 text-center rounded-lg border border-emerald-200 bg-emerald-50/50 text-emerald-800 text-xs sm:text-body-sm font-bold flex items-center justify-center gap-2">
+              <div className="m-3.5 sm:m-0 py-5 px-4 text-center rounded-lg border border-emerald-200 bg-emerald-50/50 text-emerald-800 text-xs sm:text-body-sm font-bold flex items-center justify-center gap-2">
                 <span className="material-symbols-outlined text-lg text-success">check_circle</span>
                 <span>جميع البوصلات الجارية دخلت المنفذ ✓</span>
               </div>
             ) : (
-              <div className="border border-outline rounded-lg overflow-hidden">
-                <table className="w-full table-fixed sm:table-auto text-right border-collapse">
+              <div className="sm:border sm:border-outline sm:rounded-lg overflow-hidden">
+                <table className="w-full table-fixed sm:table-auto text-center sm:text-right border-collapse">
                   <thead>
                     <tr className="bg-charcoal text-on-primary border-b-2 border-primary font-label text-[11px] sm:text-label-md">
                       <th
@@ -434,9 +434,9 @@ export default function DashboardPage() {
                       >
                         #
                       </th>
-                      <th scope="col" className="py-2.5 sm:py-3 px-2.5 sm:px-4">البوصلة</th>
-                      <th scope="col" className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center w-[76px] sm:w-44 whitespace-nowrap">رقم البكاشه</th>
-                      <th scope="col" className="py-2.5 sm:py-3 px-2 sm:px-4 text-left w-[82px] sm:w-44 whitespace-nowrap">تاريخ البوصلة</th>
+                      <th scope="col" className="py-2.5 sm:py-3 px-2 sm:px-4 text-center sm:text-right">البوصلة</th>
+                      <th scope="col" className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center w-[82px] sm:w-44 whitespace-nowrap">رقم البكاشه</th>
+                      <th scope="col" className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center w-[86px] sm:w-44 whitespace-nowrap">تاريخ البوصلة</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline/70 text-xs sm:text-body-md">
@@ -452,7 +452,7 @@ export default function DashboardPage() {
                         <td className="py-2.5 sm:py-3 px-1 sm:px-3 text-center align-middle bg-light-gray/85 border-l border-outline text-light-on-surface-variant font-semibold text-[11px] sm:text-xs tabular-nums select-none">
                           {idx + 1}
                         </td>
-                        <td className="py-2.5 sm:py-3 px-2.5 sm:px-4 align-middle min-w-0">
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-4 text-center sm:text-right align-middle min-w-0">
                           <Link
                             href={`/convoys/${convoy.id}`}
                             className="font-bold text-charcoal hover:text-primary transition block break-words leading-snug text-xs sm:text-body-md"
@@ -469,7 +469,7 @@ export default function DashboardPage() {
                             <span className="text-light-on-surface-variant text-xs">—</span>
                           )}
                         </td>
-                        <td className="py-2.5 sm:py-3 px-2 sm:px-4 text-left align-middle tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center align-middle tabular-nums whitespace-nowrap">
                           {convoy.convoy_date ? (
                             <span className="text-[11px] sm:text-body-sm font-semibold text-charcoal">
                               {convoy.convoy_date}
