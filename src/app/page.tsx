@@ -393,30 +393,28 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Quick-Glance Convoys Outside Port Card (All Screens, Branded Crimson Layout) */}
+        {/* Quick-Glance Convoys Outside Port Card (All Screens, Charcoal & Crimson Balanced Layout) */}
         {!loading && (
           <section
             aria-label="عربيات خارج المعبر"
-            className="bg-light-surface border-2 border-red-200 rounded-xl p-3.5 sm:p-6 mb-6 sm:mb-8 shadow-xs"
+            className="bg-light-surface border border-outline border-t-[3px] border-t-primary rounded-xl p-3.5 sm:p-6 mb-6 sm:mb-8 shadow-xs"
           >
             {/* Card Header */}
-            <div className="flex items-center justify-between gap-3 border-b border-light-gray pb-3 mb-3.5 sm:mb-4">
+            <div className="flex items-center justify-between gap-3 border-b border-outline/80 pb-3 mb-3.5 sm:mb-4">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-pale-red text-primary flex items-center justify-center shrink-0">
+                <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-charcoal text-on-primary flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-xl sm:text-2xl">local_shipping</span>
                 </span>
-                <div className="min-w-0">
-                  <h3 className="font-headline text-headline-sm sm:text-headline-md font-bold text-charcoal leading-tight">
-                    عربيات خارج المعبر
-                  </h3>
-                  <p className="font-body text-xs sm:text-body-sm text-light-on-surface-variant mt-0.5">
-                    البوصلات الجارية التي لم تدخل المنفذ بعد — مرتبة تصاعدياً برقم البكاشه
-                  </p>
-                </div>
+                <h3 className="font-headline text-headline-sm sm:text-headline-md font-bold text-charcoal leading-tight truncate">
+                  عربيات خارج المعبر
+                </h3>
               </div>
 
-              <span className="px-3 py-1 bg-red-50 text-primary font-label text-xs sm:text-label-sm font-bold rounded-full border border-red-200 tabular-nums shrink-0">
-                {quickPendingActiveConvoys.length} {quickPendingActiveConvoys.length >= 3 && quickPendingActiveConvoys.length <= 10 ? 'بوصلات' : 'بوصلة'}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-light-gray text-charcoal font-label text-xs sm:text-label-sm font-bold rounded-full border border-outline tabular-nums shrink-0">
+                <span className="w-2 h-2 rounded-full bg-primary inline-block" />
+                <span>
+                  {quickPendingActiveConvoys.length} {quickPendingActiveConvoys.length >= 3 && quickPendingActiveConvoys.length <= 10 ? 'بوصلات' : 'بوصلة'}
+                </span>
               </span>
             </div>
 
@@ -426,32 +424,35 @@ export default function DashboardPage() {
                 <span>جميع البوصلات الجارية دخلت المنفذ ✓</span>
               </div>
             ) : (
-              <div className="border border-red-200/90 rounded-lg overflow-hidden">
+              <div className="border border-outline rounded-lg overflow-hidden">
                 <table className="w-full table-fixed sm:table-auto text-right border-collapse">
                   <thead>
-                    <tr className="bg-primary text-on-primary font-label text-[11px] sm:text-label-md">
-                      <th scope="col" className="py-2.5 sm:py-3 px-1 sm:px-3 text-center w-8 sm:w-14">#</th>
-                      <th scope="col" className="py-2.5 sm:py-3 px-2 sm:px-4">البوصلة</th>
+                    <tr className="bg-charcoal text-on-primary border-b-2 border-primary font-label text-[11px] sm:text-label-md">
+                      <th
+                        scope="col"
+                        className="py-2.5 sm:py-3 px-1 sm:px-3 text-center w-8 sm:w-12 text-white/75 border-l border-white/15 font-medium"
+                      >
+                        #
+                      </th>
+                      <th scope="col" className="py-2.5 sm:py-3 px-2.5 sm:px-4">البوصلة</th>
                       <th scope="col" className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center w-[76px] sm:w-44 whitespace-nowrap">رقم البكاشه</th>
                       <th scope="col" className="py-2.5 sm:py-3 px-2 sm:px-4 text-left w-[82px] sm:w-44 whitespace-nowrap">تاريخ البوصلة</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-red-100 text-xs sm:text-body-md">
+                  <tbody className="divide-y divide-outline/70 text-xs sm:text-body-md">
                     {quickPendingActiveConvoys.map((convoy, idx) => (
                       <tr
                         key={convoy.id}
                         className={`transition ${
                           idx % 2 === 1
-                            ? 'bg-pale-red/20 hover:bg-pale-red/40'
-                            : 'bg-white hover:bg-pale-red/25'
+                            ? 'bg-light-gray/55 hover:bg-pale-red/20'
+                            : 'bg-white hover:bg-pale-red/15'
                         }`}
                       >
-                        <td className="py-2.5 sm:py-3 px-1 sm:px-3 text-center align-middle">
-                          <span className="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-pale-red text-primary font-bold text-[11px] sm:text-xs tabular-nums">
-                            {idx + 1}
-                          </span>
+                        <td className="py-2.5 sm:py-3 px-1 sm:px-3 text-center align-middle bg-light-gray/85 border-l border-outline text-light-on-surface-variant font-semibold text-[11px] sm:text-xs tabular-nums select-none">
+                          {idx + 1}
                         </td>
-                        <td className="py-2.5 sm:py-3 px-2 sm:px-4 align-middle min-w-0">
+                        <td className="py-2.5 sm:py-3 px-2.5 sm:px-4 align-middle min-w-0">
                           <Link
                             href={`/convoys/${convoy.id}`}
                             className="font-bold text-charcoal hover:text-primary transition block break-words leading-snug text-xs sm:text-body-md"
@@ -461,7 +462,7 @@ export default function DashboardPage() {
                         </td>
                         <td className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center align-middle">
                           {convoy.bakasha_number ? (
-                            <span className="inline-block bg-pale-red/70 text-primary border border-red-200 px-1.5 sm:px-2.5 py-0.5 rounded font-bold text-[11px] sm:text-xs tabular-nums break-all">
+                            <span className="inline-block bg-pale-red/60 text-primary border border-red-200/80 px-1.5 sm:px-2.5 py-0.5 rounded font-bold text-[11px] sm:text-xs tabular-nums break-all">
                               {convoy.bakasha_number}
                             </span>
                           ) : (
