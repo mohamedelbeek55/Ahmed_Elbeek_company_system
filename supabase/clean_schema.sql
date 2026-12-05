@@ -23,16 +23,24 @@ CREATE TABLE IF NOT EXISTS public.convoys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     convoy_number TEXT UNIQUE NOT NULL,
     cargo_name TEXT NOT NULL,
+    bakasha_number TEXT,
     location_id TEXT NOT NULL REFERENCES public.loading_locations(id) ON DELETE RESTRICT,
     truck_count INTEGER NOT NULL CHECK (truck_count > 0),
     loading_date DATE NOT NULL,
+    convoy_date DATE,
     completion_date DATE,
+    entered_port BOOLEAN NOT NULL DEFAULT false,
     route_notes TEXT,
     status TEXT NOT NULL CHECK (status IN ('active', 'completed', 'cancelled')) DEFAULT 'active',
     created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Ensure new convoy columns exist for existing deployments
+ALTER TABLE public.convoys ADD COLUMN IF NOT EXISTS bakasha_number TEXT;
+ALTER TABLE public.convoys ADD COLUMN IF NOT EXISTS convoy_date DATE;
+ALTER TABLE public.convoys ADD COLUMN IF NOT EXISTS entered_port BOOLEAN NOT NULL DEFAULT false;
 
 -- 3. Create Drivers & Trucks Manifest Table
 CREATE TABLE IF NOT EXISTS public.convoy_trucks (

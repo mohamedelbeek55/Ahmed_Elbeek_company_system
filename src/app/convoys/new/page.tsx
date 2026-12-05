@@ -11,6 +11,7 @@ import type { LoadingLocationId } from '@/types/database.types';
 export default function CreateConvoyPage() {
   const router = useRouter();
   const [cargoName, setCargoName] = useState('');
+  const [bakashaNumber, setBakashaNumber] = useState('');
   const [locationId, setLocationId] = useState<LoadingLocationId>('rafah');
   const [truckCount, setTruckCount] = useState<string>('5');
   // Default to today in YYYY-MM-DD (DATE ONLY)
@@ -18,6 +19,7 @@ export default function CreateConvoyPage() {
     const today = new Date();
     return today.toISOString().split('T')[0];
   });
+  const [convoyDate, setConvoyDate] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -29,9 +31,11 @@ export default function CreateConvoyPage() {
       const parsedTruckCount = Math.max(1, parseInt(truckCount, 10) || 1);
       const convoy = await ConvoyRepository.createConvoy({
         cargo_name: cargoName.trim(),
+        bakasha_number: bakashaNumber.trim() || null,
         location_id: locationId,
         truck_count: parsedTruckCount,
         loading_date: loadingDate,
+        convoy_date: convoyDate.trim() || null,
       });
 
       router.push(`/convoys/${convoy.id}`);
@@ -104,6 +108,27 @@ export default function CreateConvoyPage() {
               />
               <span className="block text-body-sm text-light-on-surface-variant mt-1.5">
                 هذا الاسم سيظهر مباشرة على الترويسة وفي بيان الحسابات وتنسيق السائقين.
+              </span>
+            </div>
+
+            {/* Field: Bakasha Number (رقم البكاشة) */}
+            <div>
+              <label htmlFor="new-bakasha-number" className="block font-label text-label-md sm:text-label-lg text-charcoal mb-2">
+                رقم البكاشة <span className="text-xs text-light-on-surface-variant font-normal">(اختياري)</span>
+              </label>
+              <input
+                id="new-bakasha-number"
+                type="text"
+                inputMode="text"
+                enterKeyHint="next"
+                autoComplete="off"
+                value={bakashaNumber}
+                onChange={(e) => setBakashaNumber(e.target.value)}
+                placeholder="أدخل رقم البكاشة (مثال: 45821)"
+                className="w-full border-2 border-outline rounded-DEFAULT px-4 py-3 sm:py-3.5 font-body text-body-md sm:text-body-lg font-semibold tabular-nums text-charcoal focus:border-primary outline-none transition min-h-[48px]"
+              />
+              <span className="block text-body-sm text-light-on-surface-variant mt-1.5">
+                رقم مرجعي للبكاشة يظهر في الداشبورد ويمكنك تعديله في أي وقت.
               </span>
             </div>
 
@@ -182,7 +207,7 @@ export default function CreateConvoyPage() {
                 <input
                   type="date"
                   required
-                  enterKeyHint="done"
+                  enterKeyHint="next"
                   value={loadingDate}
                   onChange={(e) => setLoadingDate(e.target.value)}
                   className="w-full border-2 border-outline rounded-DEFAULT px-4 py-3 sm:py-3.5 font-body text-body-md sm:text-body-lg font-semibold tabular-nums text-charcoal focus:border-primary outline-none transition min-h-[48px]"
@@ -192,6 +217,35 @@ export default function CreateConvoyPage() {
                 </span>
               </div>
 
+            </div>
+
+            {/* Field 4: Reference Convoy Date (تاريخ البوصلة المرجعي) */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label htmlFor="new-convoy-date" className="font-label text-label-md sm:text-label-lg text-charcoal">
+                  تاريخ البوصلة <span className="text-xs text-light-on-surface-variant font-normal">(تاريخ مرجعي منفصل — اختياري)</span>
+                </label>
+                {convoyDate && (
+                  <button
+                    type="button"
+                    onClick={() => setConvoyDate('')}
+                    className="text-xs text-primary font-semibold hover:underline cursor-pointer"
+                  >
+                    مسح التاريخ
+                  </button>
+                )}
+              </div>
+              <input
+                id="new-convoy-date"
+                type="date"
+                enterKeyHint="done"
+                value={convoyDate}
+                onChange={(e) => setConvoyDate(e.target.value)}
+                className="w-full border-2 border-outline rounded-DEFAULT px-4 py-3 sm:py-3.5 font-body text-body-md sm:text-body-lg font-semibold tabular-nums text-charcoal focus:border-primary outline-none transition min-h-[48px]"
+              />
+              <span className="block text-body-sm text-light-on-surface-variant mt-1.5">
+                تاريخ مرجعي للبوصلة منفصل عن تاريخ التحميل ولا يؤثر على احتساب ليالي المبيت.
+              </span>
             </div>
 
             {/* Action Row */}

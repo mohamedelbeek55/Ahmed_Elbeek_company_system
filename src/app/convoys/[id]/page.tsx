@@ -8,6 +8,8 @@ import Footer from '@/components/layout/Footer';
 import { ConvoyRepository } from '@/lib/store';
 import type { ConvoyWithDetails } from '@/types/database.types';
 import { calculateElapsedDays, formatCurrency } from '@/lib/calculations';
+import EditConvoyModal from '@/components/convoys/EditConvoyModal';
+import EnteredPortCheckButton from '@/components/convoys/EnteredPortCheckButton';
 
 export default function ConvoyDetailsPage() {
   const params = useParams();
@@ -17,8 +19,10 @@ export default function ConvoyDetailsPage() {
   const [convoy, setConvoy] = useState<ConvoyWithDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [unloadingModalOpen, setUnloadingModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingPort, setTogglingPort] = useState(false);
   const [completionDate, setCompletionDate] = useState(() => {
     return new Date().toISOString().split('T')[0];
   });
@@ -46,9 +50,10 @@ export default function ConvoyDetailsPage() {
   const handleUpdateLoadingDate = async (newDate: string) => {
     if (!convoy) return;
     setEditableLoadingDate(newDate);
-    convoy.loading_date = newDate;
-    // recalculate
-    setConvoy({ ...convoy });
+    setConvoy({ ...convoy, loading_date: newDate });
+    if (newDate) {
+      await ConvoyRepository.updateConvoy(convoy.id, { loading_date: newDate });
+    }
   };
 
   const handleDeleteConvoy = async () => {
@@ -68,6 +73,32 @@ export default function ConvoyDetailsPage() {
     await ConvoyRepository.completeConvoy(convoy.id, completionDate);
     setUnloadingModalOpen(false);
     router.push(`/convoys/${convoy.id}/calculate`);
+  };
+
+  const handleToggleEnteredPort = async () => {
+    if (!convoy) return;
+    const nextValue = !convoy.entered_port;
+    setTogglingPort(true);
+    setConvoy({ ...convoy, entered_port: nextValue });
+    try {
+      const updated = await ConvoyRepository.toggleEnteredPort(convoy.id, nextValue);
+      if (updated) {
+        setConvoy(updated);
+      }
+    } catch (err) {
+      console.error('Toggle entered_port error:', err);
+      await loadConvoy(convoy.id);
+    } finally {
+      setTogglingPort(false);
+    }
+  };
+
+  const handleConvoySaved = (updated: ConvoyWithDetails) => {
+    setConvoy(updated);
+    setEditableLoadingDate(updated.loading_date);
+    if (updated.completion_date) {
+      setCompletionDate(updated.completion_date);
+    }
   };
 
   if (loading) {
@@ -140,6 +171,16 @@ export default function ConvoyDetailsPage() {
 
             <button
               type="button"
+              onClick={() => setEditModalOpen(true)}
+              className="px-3.5 py-2.5 border border-outline hover:bg-light-surface-variant text-charcoal rounded-DEFAULT font-label text-label-md flex items-center justify-center gap-1.5 font-bold transition cursor-pointer min-h-[44px]"
+              title="تعديل بيانات القافلة"
+            >
+              <span className="material-symbols-outlined text-lg">edit</span>
+              <span>تعديل</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setDeleteModalOpen(true)}
               className="px-3.5 py-2.5 border border-red-300 hover:bg-pale-red text-primary rounded-DEFAULT font-label text-label-md flex items-center justify-center gap-1.5 font-bold transition cursor-pointer min-h-[44px]"
               title="حذف القافلة نهائياً"
@@ -179,6 +220,18 @@ export default function ConvoyDetailsPage() {
                 <span className="text-body-sm text-light-on-surface-variant tabular-nums">
                   رقم البوصلة: {convoy.convoy_number}
                 </span>
+
+                {convoy.bakasha_number && (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-label-sm font-label font-bold bg-light-surface-variant text-charcoal border border-outline tabular-nums">
+                    <span>رقم البكاشة: {convoy.bakasha_number}</span>
+                  </span>
+                )}
+
+                {convoy.convoy_date && (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-label-sm font-label font-semibold bg-light-surface-variant text-charcoal border border-outline tabular-nums">
+                    <span>تاريخ البوصلة: {convoy.convoy_date}</span>
+                  </span>
+                )}
               </div>
 
               <h2 className="font-headline text-display-lg text-charcoal font-bold">
@@ -187,6 +240,15 @@ export default function ConvoyDetailsPage() {
               <p className="font-body text-body-md text-light-on-surface-variant mt-1">
                 خط السير المعتمد: {convoy.route_notes || 'ميناء التحميل ⟵ ميناء الإسكندرية البحري (رصيف 22)'}
               </p>
+
+              <div className="mt-3">
+                <EnteredPortCheckButton
+                  entered={Boolean(convoy.entered_port)}
+                  loading={togglingPort}
+                  onToggle={handleToggleEnteredPort}
+                  variant="pill"
+                />
+              </div>
             </div>
 
             {/* Action Box: 'تعتيق' */}
@@ -476,6 +538,13 @@ export default function ConvoyDetailsPage() {
           </div>
         </div>
       )}
+
+      {/* Edit Convoy Modal */}
+      <EditConvoyModal
+        convoy={editModalOpen ? convoy : null}
+        onClose={() => setEditModalOpen(false)}
+        onSaved={handleConvoySaved}
+      />
 
       {/* Delete Confirmation Modal */}
       {deleteModalOpen && convoy && (
